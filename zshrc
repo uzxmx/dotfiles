@@ -42,8 +42,30 @@ source "$DOTFILES_TARGET_DIR/.zsh/functions.zsh"
 [ -f "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh" ] && source "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh"
 [ -f "$DOTFILES_TARGET_DIR/.zsh/history.zsh" ] && source "$DOTFILES_TARGET_DIR/.zsh/history.zsh"
 
+# Version manager: asdf (default) or mise. Set DOTFILES_VERSION_MANAGER in
+# `$DOTFILES_TARGET_DIR/.zshenv.pre.local`, or try it temporarily with
+# `DOTFILES_VERSION_MANAGER=mise zsh`.
+#
+# `mise activate` must run before `$DOTFILES_DIR/bin` is prepended below, and
+# `activate_aggressive` must stay off (the default), otherwise mise puts its tool
+# paths in front of the wrapper utilities in `$DOTFILES_DIR/bin`.
 export ASDF_DATA_DIR="$DOTFILES_TARGET_DIR/.asdf"
-PATH="$ASDF_DATA_DIR/shims:$PATH"
+if [[ "$DOTFILES_VERSION_MANAGER" == mise ]]; then
+  mise_bin="$(whence -p mise || echo "$DOTFILES_TARGET_DIR/bin/mise")"
+  if [ -x "$mise_bin" ]; then
+    # Drop asdf shims inherited from a parent shell, so they don't silently
+    # serve tools that mise doesn't manage.
+    path=(${path:#$ASDF_DATA_DIR/shims})
+    eval "$("$mise_bin" activate zsh)"
+  else
+    echo "mise not found, falling back to asdf. Run \`$DOTFILES_DIR/scripts/install/mise\` to install it." >&2
+    DOTFILES_VERSION_MANAGER=asdf
+  fi
+  unset mise_bin
+fi
+if [[ "$DOTFILES_VERSION_MANAGER" != mise ]]; then
+  PATH="$ASDF_DATA_DIR/shims:$PATH"
+fi
 
 [ -f "$DOTFILES_TARGET_DIR/.zshrc.platform" ] && source "$DOTFILES_TARGET_DIR/.zshrc.platform"
 [ -f "$DOTFILES_TARGET_DIR/.zshrc.local" ] && source "$DOTFILES_TARGET_DIR/.zshrc.local"
@@ -62,7 +84,7 @@ if [ -n "$DOTFILES_NON_INTRUSIVE_MODE" ]; then
 fi
 
 # To make wrapper utilities in `$DOTFILES_DIR/bin` work, we must add it before
-# other paths, such as `$ASDF_DATA_DIR/shims`.
+# other paths, such as `$ASDF_DATA_DIR/shims` or paths added by `mise activate`.
 #
 # Add `$DOTFILES_DIR/bin` before `$DOTFILES_DIR/bin_nim`, so we can override
 # utilities from the latter for both intrusive and non-intrusive mode.
