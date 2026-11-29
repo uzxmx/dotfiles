@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# Install uv (https://github.com/astral-sh/uv), an extremely fast Python
+# package and project manager. It also installs `uvx`.
+
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." &>/dev/null && pwd -P)}"
+export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
+
+source "$DOTFILES_DIR/scripts/lib/install.sh"
+
+check_command uv &> /dev/null && exit
+
+# Always install the prebuilt release binary instead of using a system package
+# manager, so it doesn't depend on the state of brew/pkg on the machine.
+version="0.13.10"
+if is_arm64; then
+  arch="aarch64"
+else
+  arch="x86_64"
+fi
+if is_mac; then
+  platform="$arch-apple-darwin"
+elif is_linux; then
+  # Use the statically linked musl build so it also works on old glibc.
+  platform="$arch-unknown-linux-musl"
+else
+  abort "Unsupported system"
+fi
+
+install_fn() {
+  mkdir -p "$DOTFILES_TARGET_DIR/bin"
+  mv "$1/uv-$platform/uv" "$1/uv-$platform/uvx" "$DOTFILES_TARGET_DIR/bin"
+}
+
+download_and_install "https://github.com/astral-sh/uv/releases/download/$version/uv-$platform.tar.gz" install_fn

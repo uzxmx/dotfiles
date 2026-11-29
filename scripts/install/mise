@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# Install mise (https://github.com/jdx/mise), a polyglot tool version manager.
+
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." &>/dev/null && pwd -P)}"
+export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
+
+source "$DOTFILES_DIR/scripts/lib/install.sh"
+
+check_command mise &> /dev/null && exit
+
+# Always install the prebuilt release binary instead of using a system package
+# manager, so it doesn't depend on the state of brew/pkg on the machine.
+version="2026.11.14"
+if is_mac; then
+  os="macos"
+elif is_linux; then
+  # Use the statically linked musl build so it also works on old glibc.
+  os="linux"
+  suffix="-musl"
+else
+  abort "Unsupported system"
+fi
+if is_arm64; then
+  arch="arm64"
+else
+  arch="x64"
+fi
+
+install_fn() {
+  mkdir -p "$DOTFILES_TARGET_DIR/bin"
+  mv "$1/mise/bin/mise" "$DOTFILES_TARGET_DIR/bin"
+}
+
+download_and_install "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-$os-$arch$suffix.tar.gz" install_fn
