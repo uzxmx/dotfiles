@@ -1,4 +1,8 @@
 #!/bin/sh
+#
+# Utilities for installing runtimes (nodejs, python, ruby, etc.). Despite the
+# name, `install_plugin_package` also supports mise, which is used when
+# DOTFILES_VERSION_MANAGER is mise. Package names follow asdf plugin names.
 
 plugin_installed() {
   asdf plugin list | grep "$1" &>/dev/null
@@ -14,10 +18,67 @@ _ruby_ffi_workaround() {
   export RUBY_CFLAGS=-DUSE_FFI_CLOSURE_ALLOC
 }
 
+# Map an asdf plugin name to the corresponding mise tool name.
+_mise_tool_name() {
+  case "$1" in
+    nodejs)
+      echo node
+      ;;
+    golang)
+      echo go
+      ;;
+    *)
+      echo "$1"
+      ;;
+  esac
+}
+
+# Install a package by mise. If asdf has already installed the same version, link
+# it into mise instead of installing it again, unless MISE_NO_ASDF_LINK is set.
+#
+# Set `mise_install_fn` to a function name to replace the final `mise install`
+# step. The function is called with the mise tool name and the version.
+#
+# @params
+#   $1: asdf plugin name
+#   $2: package version
+_mise_install_package() {
+  local plugin="$1"
+  local package_version="$2"
+  local tool="$(_mise_tool_name "$plugin")"
+
+  if ! check_command mise &>/dev/null; then
+    abort "Please install 'mise' first by running '$DOTFILES_DIR/scripts/install/mise'."
+  fi
+
+  if mise where "$tool@$package_version" &>/dev/null; then
+    echo "$tool@$package_version is already installed by mise."
+    return
+  fi
+
+  local asdf_path="${ASDF_DATA_DIR:-${DOTFILES_TARGET_DIR:-$HOME}/.asdf}/installs/$plugin/$package_version"
+  if [ -z "$MISE_NO_ASDF_LINK" ] && [ -d "$asdf_path" ]; then
+    mise link "$tool@$package_version" "$asdf_path"
+    echo "Linked from asdf: $tool@$package_version -> $asdf_path"
+    return
+  fi
+
+  if [ -n "$mise_install_fn" ]; then
+    "$mise_install_fn" "$tool" "$package_version"
+  else
+    mise install "$tool@$package_version"
+  fi
+}
+
+# Install a package by asdf, or by mise when DOTFILES_VERSION_MANAGER is mise.
+#
+# @params
+#   $1: asdf plugin name
+#   $2: optional package version. Defaults to the one in `$DOTFILES_DIR/tool-versions`
 install_plugin_package() {
   local plugin="$1"
   local package_version="$2"
-  if ! plugin_installed "$plugin"; then
+  if [ "$DOTFILES_VERSION_MANAGER" != mise ] && ! plugin_installed "$plugin"; then
     case "$plugin" in
       ruby)
         asdf plugin add "$plugin" https://github.com/uzxmx/asdf-ruby.git
@@ -38,6 +99,9 @@ install_plugin_package() {
   if [ -z "$package_version" ]; then
     package_version="$(parse_package_version $plugin)"
   fi
+  if [ -z "$package_version" ]; then
+    abort "No version specified for $plugin, and none found in $DOTFILES_DIR/tool-versions."
+  fi
 
   if is_mac; then
     if [ "$plugin" = "ruby" ]; then
@@ -55,7 +119,11 @@ install_plugin_package() {
     fi
   fi
 
-  asdf install "$plugin" "$package_version"
+  if [ "$DOTFILES_VERSION_MANAGER" = mise ]; then
+    _mise_install_package "$plugin" "$package_version"
+  else
+    asdf install "$plugin" "$package_version"
+  fi
 }
 
 find_package_path() {

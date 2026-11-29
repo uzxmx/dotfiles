@@ -9,20 +9,27 @@ set -eo pipefail
 
 usage() {
   cat <<-EOF
-Usage: $0 [-s openssl_dir] [version]
+Usage: $0 [-s openssl_dir] [--uv] [version]
 
 Options:
   -s openssl_dir  Path to custom OpenSSL installation directory
+  --uv            Install python by \`uv python install\` and link it into mise.
+                  Only works when DOTFILES_VERSION_MANAGER is mise. Set
+                  UV_PYTHON_INSTALL_MIRROR to download from a mirror
 EOF
   exit 1
 }
 
 openssl_dir=
+use_uv=
 while [ $# -gt 0 ]; do
   case "$1" in
     -s)
       shift
       openssl_dir="$1"
+      ;;
+    --uv)
+      use_uv=1
       ;;
     -*)
       usage
@@ -43,17 +50,60 @@ fi
 . $(dirname "$BASH_SOURCE")/../lib/install.sh
 . $(dirname "$BASH_SOURCE")/../lib/asdf.sh
 
-echo 'Check and install python dependencies...'
-if is_mac; then
-  brew_install xz
-  # For gui app
-  brew_install python-tk
-elif has_yum; then
-  sudo yum install -y libffi-devel zlib-devel openssl-devel readline-devel bzip2-devel xz-devel >/dev/null
-  sudo yum libsqlite3x-devel >/dev/null || sudo yum install -y sqlite-devel
-elif has_apt; then
-  sudo apt-get install -y libffi-dev zlib1g-dev libssl-dev libreadline-dev libbz2-dev libsqlite3-dev liblzma-dev >/dev/null
+if [ -n "$use_uv" ] && [ "$DOTFILES_VERSION_MANAGER" != mise ]; then
+  abort "--uv only works when DOTFILES_VERSION_MANAGER is mise."
 fi
+
+install_build_dependencies() {
+  echo 'Check and install python dependencies...'
+  if is_mac; then
+    brew_install xz
+    # For gui app
+    brew_install python-tk
+  elif has_yum; then
+    sudo yum install -y libffi-devel zlib-devel openssl-devel readline-devel bzip2-devel xz-devel >/dev/null
+    sudo yum libsqlite3x-devel >/dev/null || sudo yum install -y sqlite-devel
+  elif has_apt; then
+    sudo apt-get install -y libffi-dev zlib1g-dev libssl-dev libreadline-dev libbz2-dev libsqlite3-dev liblzma-dev >/dev/null
+  fi
+}
+
+# Build dependencies are only needed when compiling from source. asdf always
+# compiles (python-build), while mise uses precompiled python-build-standalone
+# by default, which bundles its own dependencies. Set MISE_PYTHON_COMPILE=1 to
+# make mise compile, and the dependencies will be installed as well.
+if [ "$DOTFILES_VERSION_MANAGER" != mise ]; then
+  install_build_dependencies
+elif [ -n "$use_uv" ]; then
+  echo 'Skip installing python build dependencies, because uv uses precompiled python.'
+else
+  case "$MISE_PYTHON_COMPILE" in
+    1 | true | TRUE | True | yes)
+      install_build_dependencies
+      ;;
+    *)
+      echo 'Skip installing python build dependencies, because mise uses precompiled python by default.'
+      ;;
+  esac
+fi
+
+# Install python by uv (also precompiled python-build-standalone) and link it
+# into mise by `mise sync python --uv`, which links all uv-installed versions
+# into mise and mise-managed versions into uv. `--no-bin` avoids putting python
+# executables into ~/.local/bin.
+install_by_uv() {
+  local tool="$1"
+  local version="$2"
+  if ! check_command uv &>/dev/null; then
+    abort "Please install 'uv' first by running '$DOTFILES_DIR/scripts/install/uv'."
+  fi
+  uv python install --no-bin "$version"
+  mise sync python --uv
+  if ! mise where "$tool@$version" &>/dev/null; then
+    abort "$tool@$version is installed by uv, but failed to sync it into mise."
+  fi
+}
+[ -n "$use_uv" ] && mise_install_fn=install_by_uv
 
 echo 'Install python...'
 # https://mirrors.huaweicloud.com/python/3.11.5/

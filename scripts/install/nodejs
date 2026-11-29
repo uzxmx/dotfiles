@@ -12,6 +12,11 @@ EOF
 . $(dirname "$BASH_SOURCE")/../lib/install.sh
 . $(dirname "$BASH_SOURCE")/../lib/asdf.sh
 
-export NODEJS_ORG_MIRROR="https://registry.npmmirror.com/node/"
+if [ "$DOTFILES_VERSION_MANAGER" = mise ]; then
+  export MISE_NODE_MIRROR_URL="${MISE_NODE_MIRROR_URL:-https://registry.npmmirror.com/node/}"
+else
+  # For asdf-nodejs.
+  export NODEJS_ORG_MIRROR="https://registry.npmmirror.com/node/"
+fi
 
 install_plugin_package nodejs "$1"
