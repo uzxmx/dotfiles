@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #
-# Install claude (https://github.com/anthropics/claude-code)
+# Install claude (https://github.com/anthropics/claude-code) and ccstatusline
+# (https://github.com/sirmalloy/ccstatusline), which is used as the status line
+# command in `claude/settings.json`.
 
 set -eo pipefail
 
@@ -9,6 +11,14 @@ export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
 
 source "$DOTFILES_DIR/scripts/lib/install.sh"
 
-check_command claude &> /dev/null && exit
+# Install into the same node as claude, so ccstatusline is available wherever
+# claude is.
+check_command claude &> /dev/null || npm install -g @anthropic-ai/claude-code
+check_command ccstatusline &> /dev/null || npm install -g ccstatusline
 
-npm install -g @anthropic-ai/claude-code
+# Neither mise nor asdf creates shims for new global npm packages automatically.
+# Reshim both, because the node installs may be shared between them via
+# `mise link`, so the commands are found after switching version managers.
+check_command mise &> /dev/null && mise reshim
+check_command asdf &> /dev/null && asdf reshim nodejs
+exit 0
