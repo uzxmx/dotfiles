@@ -38,6 +38,8 @@ go to a same outbound (no whitelist).
 
 Port 7890 is used as the mihomo http proxy port (see the -m option).
 
+Port 10080 is used as a fast http proxy port (see the -f option).
+
 We can also specify socks5 protocol in HTTP proxy env variables. For example:
 
   export http_proxy=socks5://127.0.0.1:1080 https_proxy=socks5://127.0.0.1:1080
@@ -48,6 +50,7 @@ Options:
 
   -a Try port 8123 first
   -m Use the mihomo http proxy at localhost:7890
+  -f Use the fast http proxy at localhost:10080
   -d Dry run, currently output commands for enabling HTTP proxy in a shell
   --no-check Don't check if the proxy server is running or not
 
@@ -100,6 +103,9 @@ while [ "$#" -gt 0 ]; do
       ;;
     -m)
       user_http_proxy="localhost:7890"
+      ;;
+    -f)
+      user_http_proxy="localhost:10080"
       ;;
     -p)
       shift
