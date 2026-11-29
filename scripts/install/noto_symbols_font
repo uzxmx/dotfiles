@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#
+# Install Noto Sans Symbols 2 (https://github.com/notofonts/symbols) into the
+# user font directory (~/Library/Fonts on macOS, ~/.local/share/fonts on
+# Linux). It provides symbols missing from common monospace fonts and macOS
+# Monterey, e.g. U+23F5 (⏵) shown by Claude Code. Terminals using the macOS
+# font fallback (iTerm2, Terminal.app) pick it up automatically, while WezTerm
+# needs it listed in `font_with_fallback` (see config/wezterm).
+
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." &>/dev/null && pwd -P)}"
+
+source "$DOTFILES_DIR/scripts/lib/install.sh"
+
+if is_mac; then
+  font_dir="$HOME/Library/Fonts"
+elif is_linux; then
+  font_dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts"
+else
+  echo 'Skipped'
+  exit
+fi
+
+name="NotoSansSymbols2-Regular.ttf"
+
+[ -f "$font_dir/$name" ] && exit
+
+create_tmpdir tmpdir
+"$DOTFILES_DIR/bin/get" \
+  "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansSymbols2/hinted/ttf/$name" \
+  "$tmpdir/$name"
+
+mkdir -p "$font_dir"
+mv "$tmpdir/$name" "$font_dir/$name"
+# Refresh the fontconfig cache so the font is found without re-login.
+if is_linux && check_command fc-cache &>/dev/null; then
+  fc-cache -f "$font_dir"
+fi
+info "Installed $name to $font_dir"

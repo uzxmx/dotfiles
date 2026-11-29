@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# Install WezTerm (https://github.com/wezterm/wezterm), link its config and
+# install the fonts the config falls back to.
+#
+# macOS: Homebrew cask. Ubuntu/Debian: the official APT repository
+# (https://wezterm.org/install/linux.html#using-the-apt-repo).
+
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." &>/dev/null && pwd -P)}"
+export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
+
+source "$DOTFILES_DIR/scripts/lib/install.sh"
+
+# Link config/wezterm into ~/.config/wezterm if `bin/rcup` hasn't done it yet,
+# so this script works even when run before rcup. Hooks are skipped to only
+# touch wezterm files.
+link_config() {
+  local file name missing=()
+  for file in "$DOTFILES_DIR"/config/wezterm/*; do
+    name="$(basename "$file")"
+    [ -L "$DOTFILES_TARGET_DIR/.config/wezterm/$name" ] || missing+=("config/wezterm/$name")
+  done
+  [ ${#missing[@]} -eq 0 ] && return
+
+  info "Linking wezterm config: ${missing[*]}"
+  (
+    cd "$DOTFILES_DIR"
+    PATH="$DOTFILES_DIR/scripts/rcm/bin:$PATH" \
+      rcup -K -T "$DOTFILES_TARGET_DIR" -d "$DOTFILES_DIR" "${missing[@]}"
+  )
+}
+
+install_by_apt() {
+  local keyring="/usr/share/keyrings/wezterm-fury.gpg"
+  curl -fsSL https://apt.fury.io/wez/gpg.key | sudo gpg --yes --dearmor -o "$keyring"
+  sudo chmod go+r "$keyring"
+  echo "deb [signed-by=$keyring] https://apt.fury.io/wez/ * *" | sudo tee /etc/apt/sources.list.d/wezterm.list >/dev/null
+  sudo apt-get update
+  # fonts-noto-cjk: Chinese font used by the config on Linux.
+  sudo apt-get install -y wezterm fonts-noto-cjk
+}
+
+if is_mac; then
+  # The cask also links `wezterm`, `wezterm-gui` and `wezterm-mux-server` into
+  # the Homebrew bin directory.
+  brew list --cask wezterm &>/dev/null || brew_install --cask wezterm
+elif has_apt; then
+  check_command wezterm &>/dev/null || install_by_apt
+else
+  abort "Unsupported system"
+fi
+
+link_config
+"$DOTFILES_DIR/scripts/install/noto_symbols_font"
