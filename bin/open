@@ -77,6 +77,11 @@ if is_wsl; then
 elif type -p open &>/dev/null; then
   if [ "$use_browser" = "1" ]; then
     open -a "Google Chrome" "$uri"
+  elif is_mac && [[ "$uri" =~ \.(md|markdown)$ ]] && [ -f "$uri" ]; then
+    if [ ! -d "/Applications/MacDown.app" ]; then
+      abort "MacDown.app not found in /Applications. Install it with 'brew install --cask macdown'."
+    fi
+    open -a MacDown "$uri"
   else
     open "$uri"
   fi
