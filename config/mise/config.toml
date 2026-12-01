@@ -1,8 +1,8 @@
 # Global mise config, linked to ~/.config/mise/config.toml by rcm.
 #
-# Only settings live here. Tool versions stay in ~/.tool-versions, which is
-# shared with asdf, so prefer editing it over `mise use -g` (that writes
-# `[tools]` into this file and asdf won't see it).
+# Tool versions mainly stay in ~/.tool-versions, which is shared with asdf, so
+# prefer editing it over `mise use -g` (that writes `[tools]` into this file and
+# asdf won't see it).
 
 [settings]
 # Keep it off: zshrc relies on the wrappers in `$DOTFILES_DIR/bin` staying
@@ -12,3 +12,11 @@ activate_aggressive = false
 # Read `.nvmrc`, `.python-version`, `.ruby-version`, etc. Equivalent to
 # `legacy_version_file = yes` in asdfrc.
 idiomatic_version_file_enable_tools = ["node", "python", "ruby"]
+
+# Unlike asdf, mise only finds ~/.tool-versions when the current directory is
+# under $HOME, so tools are missing elsewhere (e.g. claude and ccstatusline in
+# /tmp). Versions here fix that, but note they take precedence over
+# ~/.tool-versions everywhere (only project-level files can override them), so
+# keep them in sync with ~/.tool-versions when upgrading.
+[tools]
+node = "24.12.0"
