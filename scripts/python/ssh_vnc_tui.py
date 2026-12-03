@@ -42,16 +42,18 @@ def _build_ssh_cmd(ssh_info, extra_opts=None, remote_cmd=None):
 
 
 def _query_xvfb_displays(ssh_info):
-    """返回服务端 Xvfb display 列表，如 [':0', ':1']，失败时返回 []。"""
+    """通过远端 X11 Unix 套接字发现 display。"""
     cmd = _build_ssh_cmd(
         ssh_info,
-        remote_cmd="ls /tmp/.X[0-9]*-lock 2>/dev/null | sed 's|/tmp/.X||;s|-lock||' | sort -n",
+        remote_cmd=(
+            'for socket in /tmp/.X11-unix/X[0-9]*; do '
+            'if [ -S "$socket" ]; then printf "%s\\n" "${socket##*/X}"; fi; '
+            'done'
+        ),
     )
-    try:
-        out = subprocess.check_output(cmd, timeout=5, stderr=subprocess.DEVNULL)
-        return [f':{n.strip()}' for n in out.decode().splitlines() if n.strip().isdigit()]
-    except Exception:
-        return []
+    out = subprocess.check_output(cmd, timeout=10, stderr=subprocess.DEVNULL)
+    numbers = sorted(int(line) for line in out.splitlines() if line.isdigit())
+    return [f':{number}' for number in numbers]
 
 
 class _XvfbTUI(TUI):
@@ -181,11 +183,20 @@ class _XvfbTUI(TUI):
 
 
 def run_vnc_tui(host_label: str, ssh_info=None) -> None:
-    xvfb_items = _query_xvfb_displays(ssh_info) if ssh_info else []
+    xvfb_items = []
+    if ssh_info:
+        try:
+            xvfb_items = _query_xvfb_displays(ssh_info)
+        except (OSError, subprocess.SubprocessError):
+            status = 'SSH 探测失败，请检查连接和认证。'
+        else:
+            status = '↑↓ 选中 display，Enter 立即后台连接（可多次）' if xvfb_items else '未找到 X11 display。'
+    else:
+        status = '缺少 SSH 主机信息。'
     vnc_panel = Panel(
         'Xvfb → VNC', '--vnc',
         hints=(
-            '↑↓ 选中 display，Enter 立即后台连接（可多次）',
+            status,
             f'每个 display 自动分配独立本地端口（{_VNC_BASE_PORT}++）',
         ),
         items=xvfb_items,
