@@ -15,6 +15,41 @@ nnoremap <Leader>qc :cclose<bar>lclose<cr>
 nnoremap <Leader>lo :lopen<cr>
 nnoremap <Leader>lc :cclose<bar>lclose<cr>
 
+let g:airline#extensions#quickfix#quickfix_text = 'Quickfix  [q 上一条  ]q 下一条'
+
+" Airline only shows section C on the left when editing another window.
+function! QuickfixInactiveHint(builder, context) abort
+  let nr = a:context.winnr
+  if getbufvar(a:context.bufnr, '&buftype') ==# 'quickfix' && !getwininfo(win_getid(nr))[0].loclist
+    call setwinvar(nr, 'airline_section_c', g:airline#extensions#quickfix#quickfix_text
+          \ . '  %{get(w:, "quickfix_title", "")}')
+  endif
+endfunction
+
+augroup quickfix_hint
+  autocmd!
+  autocmd User AirlineAfterInit call airline#add_inactive_statusline_func('QuickfixInactiveHint')
+augroup END
+
+" Fugitive Git history for the current file or selected lines.
+let g:fugitive_summary_format = '%ci | %an | %s'
+command! -nargs=* GitBlame Git blame <args>
+command! -bang -range -nargs=? -complete=customlist,fugitive#LogComplete GitLog
+      \ execute (<range> ? '<line1>,<line2>' : '0') . 'Gclog<bang> ' . <q-args>
+command! -bang -nargs=? -complete=customlist,fugitive#LogComplete GitLogAll Gclog<bang> <args>
+command! -bang -range=% -nargs=* GitLogFuzzy <line1>,<line2>BCommits<bang> <args>
+
+" Find commits that changed the number of occurrences of a literal string.
+function! s:GitLogSearch(query, bang) abort
+  let query = empty(a:query) ? expand('<cword>') : a:query
+  if empty(query)
+    echo 'GitLogSearch requires a word under the cursor or a search string'
+    return
+  endif
+  execute 'Gclog' . a:bang . ' -S' . string(query)
+endfunction
+command! -bang -nargs=? GitLogSearch call <SID>GitLogSearch(<q-args>, '<bang>')
+
 " Do not change default register content.
 nnoremap c "_c
 xnoremap c "_c
