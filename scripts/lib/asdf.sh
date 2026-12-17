@@ -127,6 +127,14 @@ install_plugin_package() {
 }
 
 find_package_path() {
+  if [ "$DOTFILES_VERSION_MANAGER" = mise ]; then
+    local pinned
+    pinned="$(parse_package_version "$1")"
+    if [ -n "$pinned" ] && [[ $pinned =~ ${2:-.*} ]]; then
+      mise where "$(_mise_tool_name "$1")@$pinned" 2>/dev/null || true
+    fi
+    return 0
+  fi
   local version="$("$DOTFILES_DIR/bin/asdf" - list "$1" | awk '{gsub(/[ *]/,"");print;}' | grep "$2" | tail -1)"
   if [ -n "$version" ]; then
     "$DOTFILES_DIR/bin/asdf" - where "$1" "$version"

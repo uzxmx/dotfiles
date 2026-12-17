@@ -11,6 +11,18 @@ mkdir -p "$DOTFILES_TARGET_DIR"
 source "$DOTFILES_DIR/scripts/lib/path.sh"
 source "$DOTFILES_DIR/scripts/lib/run_with_status.sh"
 PATH="$DOTFILES_TARGET_DIR/bin:$PATH"
+bundle="$DOTFILES_TARGET_DIR/prebuilt/current"
+if [ -d "$bundle" ]; then
+  export DOTFILES_PREBUILT_DIR="$bundle"
+  export DOTFILES_VERSION_MANAGER=mise
+  export MISE_DATA_DIR="$bundle/mise-data"
+  export FPATH="$(find -L "$bundle/functions" -type d | paste -sd: -)${FPATH:+:$FPATH}"
+  PATH="$bundle/bin:$bundle/nvim/bin:$PATH"
+  # Non-interactive zsh does not run mise's prompt hook.
+  while read -r plugin version; do
+    PATH="$bundle/${plugin%js}/$version/bin:$PATH"
+  done <"$bundle/tool-versions"
+fi
 if ! check_command zsh &>/dev/null; then
   echo "Zsh not found. Installing..."
   log_file="$DOTFILES_TARGET_DIR/.install.log"

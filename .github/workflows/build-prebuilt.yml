@@ -1,0 +1,68 @@
+name: Build Ubuntu dotfiles tools
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-prebuilt.yml
+      - docker/prebuilt/**
+      - tool-versions
+      - scripts/bootstrap/setup_remote
+      - scripts/bootstrap/inc/prebuilt_ssh.sh
+      - scripts/bootstrap/inc/non_intrusive_mode_setup
+      - scripts/install/prebuilt_bundle
+      - scripts/install/mise
+      - scripts/install/uv
+      - scripts/install/nvim
+      - scripts/install/tmux
+      - scripts/install/fd
+      - scripts/install/rg
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check SSH transport and installer
+        run: |
+          bash docker/prebuilt/test-ssh.sh
+          bash docker/prebuilt/test-install.sh
+      - name: Build and extract the bundle
+        run: |
+          docker build -f docker/prebuilt/Dockerfile -t dotfiles-tools:test .
+          cid=$(docker create dotfiles-tools:test)
+          trap 'docker rm "$cid"' EXIT
+          mkdir "$RUNNER_TEMP/bundle"
+          docker cp "$cid:/bundle/." - | tar -xf - --no-same-owner -C "$RUNNER_TEMP/bundle"
+      - name: Test relocated tools on Ubuntu
+        run: |
+          for release in 22.04 24.04; do
+            docker run --rm --network none \
+              -v "$RUNNER_TEMP/bundle:/source:ro" \
+              -v "$PWD/docker/prebuilt/verify.sh:/verify.sh:ro" \
+              -v "$PWD/tool-versions:/versions:ro" \
+              "ubuntu:$release" bash -ec '
+                cp -a /source /tmp/tools
+                bash /verify.sh /tmp/tools /versions
+                bash /verify.sh /tmp/tools /versions
+              '
+          done
+      - name: Publish tested image from the default branch
+        if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          image="${ACR_REGISTRY:?}/${ACR_NAMESPACE:?}/dotfiles-tools"
+          printf '%s' "${ACR_PASSWORD:?}" | docker login "$ACR_REGISTRY" --username "${ACR_USERNAME:?}" --password-stdin
+          for tag in "sha-$GITHUB_SHA" latest; do
+            docker tag dotfiles-tools:test "$image:$tag"
+            docker push "$image:$tag"
+          done

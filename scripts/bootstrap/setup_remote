@@ -20,6 +20,10 @@ Options:
   --vagrant SSH via vagrant
   -o <ssh-options> SSH options
   --intrusive Intrusive setup
+  --prebuilt Install tools from private ACR (Ubuntu amd64, requires ACR_USERNAME,
+             ACR_PASSWORD and DOCKER_ACR_NAMESPACE, optional DOCKER_ACR_REGISTRY)
+  --prebuilt-tag <tag> Enable --prebuilt with a specific tag (default latest)
+  --no-prebuilt Use traditional installers (default)
   --proxy <proxy> Default is 'localhost:8125'
   --no-proxy Do not use proxy
   --no-swap Do not set up swap on the remote Linux server
@@ -33,6 +37,7 @@ EOF
 
 proxy="localhost:8125"
 
+prebuilt_tag=latest
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -f)
@@ -44,6 +49,13 @@ while [ "$#" -gt 0 ]; do
       ;;
     --vagrant)
       use_vagrant=1
+      ;;
+    --prebuilt) prebuilt=1 ;;
+    --no-prebuilt) prebuilt= ;;
+    --prebuilt-tag)
+      shift
+      prebuilt_tag="${1:?Missing prebuilt tag}"
+      prebuilt=1
       ;;
     --intrusive)
       intrusive_setup=1
@@ -79,6 +91,10 @@ fi
 
 opts=()
 if [ "$intrusive_setup" = 1 ]; then
+  if [ -n "$prebuilt" ]; then
+    echo "--prebuilt requires non-intrusive mode" >&2
+    exit 1
+  fi
   file="$(dirname "$0")/setup"
   opts=(-t minimal --update-repo -v)
   if [ -z "$no_proxy" ]; then
@@ -111,7 +127,7 @@ else
     opts+=(--no-swap)
   fi
   ssh_pub_key="$(cat ~/.ssh/id_rsa.pub)"
-  opts+=(--ssh-pub-key "'$ssh_pub_key'")
+  opts+=(--ssh-pub-key "'$(printf %s "$ssh_pub_key" | sed "s/'/'\\\\''/g")'")
 fi
 
 if [ -n "$dry_run" ]; then
@@ -124,6 +140,9 @@ fi
 # interactive `sudo`/`su` password prompt can read from it, and `-tt` forces a
 # TTY so the prompt shows up in the first place.
 encoded="$(base64 < "$file" | tr -d '\n')"
+if [ -n "$prebuilt" ]; then
+  source "$DOTFILES_DIR/scripts/bootstrap/inc/prebuilt_ssh.sh"
+fi
 remote_cmd="echo $encoded | base64 -d > /tmp/setup_dotfiles.sh; bash /tmp/setup_dotfiles.sh ${opts[@]}; ret=\$?; rm -f /tmp/setup_dotfiles.sh; exit \$ret"
 
 if [ "$use_vagrant" = "1" ]; then

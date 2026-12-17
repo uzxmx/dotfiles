@@ -1,0 +1,9 @@
+**
+!scripts/install/mise
+!scripts/install/uv
+!scripts/install/nvim
+!scripts/install/fd
+!scripts/install/rg
+!scripts/install/tmux
+!tool-versions
+!docker/prebuilt/build.sh

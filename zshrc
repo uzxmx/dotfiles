@@ -39,7 +39,11 @@ source "$DOTFILES_TARGET_DIR/.zsh/library.zsh"
 source "$DOTFILES_TARGET_DIR/.zsh/misc.zsh"
 source "$DOTFILES_TARGET_DIR/.zsh/functions.zsh"
 
-[ -f "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh" ] && source "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh"
+if [[ -n "$DOTFILES_PREBUILT_DIR" && -o interactive ]]; then
+  source <("$DOTFILES_PREBUILT_DIR/bin/fzf" --zsh)
+elif [[ -f "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh" ]]; then
+  source "$DOTFILES_TARGET_DIR/.config/fzf/fzf.zsh"
+fi
 [ -f "$DOTFILES_TARGET_DIR/.zsh/history.zsh" ] && source "$DOTFILES_TARGET_DIR/.zsh/history.zsh"
 
 # Version manager: asdf (default) or mise. Set DOTFILES_VERSION_MANAGER in
@@ -80,6 +84,9 @@ export PWN_DIR
 PATH="$PWN_DIR/bin:$DOTFILES_TARGET_DIR/bin:$PATH:$DOTFILES_DIR/scripts/misc"
 
 if [ -n "$DOTFILES_NON_INTRUSIVE_MODE" ]; then
+  if [[ -n "$DOTFILES_PREBUILT_DIR" ]]; then
+    PATH="$DOTFILES_PREBUILT_DIR/bin:$DOTFILES_PREBUILT_DIR/nvim/bin:$PATH"
+  fi
   PATH="$DOTFILES_DIR/bin_nim:$PATH"
 fi
 

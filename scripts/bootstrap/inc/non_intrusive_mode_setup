@@ -5,8 +5,13 @@ export ssh_pub_key
 export setup_system_repo_mirror
 export no_swap
 
+original_args=("$@")
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --prebuilt-image)
+      shift
+      prebuilt_image="$1"
+      ;;
     --no-proxy)
       no_proxy=1
       ;;
@@ -24,33 +29,22 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-args_file="/tmp/setup_args.env"
-
 if [ "$(whoami)" = "root" ]; then
   echo "Switch to a default user"
 #__ADD_USER_SCRIPT_STUB__
-  cat <<EOF >"$args_file"
-no_proxy="$no_proxy"
-ssh_pub_key="$ssh_pub_key"
-setup_system_repo_mirror="$setup_system_repo_mirror"
-no_swap="$no_swap"
-EOF
-  chmod a+r "$args_file" "$0"
-
-  # Re-run this script as the default user and stop here, so the remaining
-  # steps (clone, ssh key, etc.) won't run as root. The script is executed from
-  # a file (not stdin), so a bare `su -l` would only open an interactive shell.
-  su -l "$default_user_name" -c "bash '$0'"
-  exit $?
-fi
-
-args_file="/tmp/setup_args.env"
-if [ -e "$args_file" ]; then
-  source "$args_file"
-  sudo rm "$args_file"
+  # Forward the original flags to Bash. FD 3 carries credentials separately.
+  chmod a+r "$0" || exit 1
+  printf -v command ' %q' bash "$0" "${original_args[@]}"
+  exec su -l -s /bin/bash "$default_user_name" -c "$command"
 fi
 
 set -eo pipefail
+
+if [ -n "$prebuilt_image" ]; then
+  IFS= read -r -d '' acr_user <&3
+  IFS= read -r -d '' acr_password <&3
+  exec 3<&-
+fi
 
 DOTFILES_PARENT_DIR="$HOME/tmp"
 DOTFILES_DIR="$DOTFILES_PARENT_DIR/dotfiles"
@@ -69,6 +63,7 @@ is_available() {
 }
 
 if [ -n "$setup_system_repo_mirror" ]; then
+  :
 #__SETUP_SYSTEM_REPO_MIRROR_SCRIPT_STUB__
 fi
 
@@ -97,6 +92,7 @@ fi
 # is only a warning.
 if [ -z "$no_swap" ] && [ "$(uname -s)" = "Linux" ]; then
   (
+    :
 #__SETUP_SWAP_SCRIPT_STUB__
   ) || echo "Failed to set up swap, continuing." >&2
 fi
@@ -155,6 +151,12 @@ if [ -n "$ssh_pub_key" ]; then
   SSH_PUB_KEY="$ssh_pub_key" "$DOTFILES_DIR/scripts/misc/add_ssh_pub_key"
 fi
 
+if [ -n "$prebuilt_image" ]; then
+  printf '%s\0%s\0' "$acr_user" "$acr_password" |
+    "$DOTFILES_DIR/scripts/install/prebuilt_bundle" "$prebuilt_image"
+  unset acr_user acr_password
+fi
+
 alias_cmd="alias non_intrusive_shell=\"$DOTFILES_DIR/scripts/misc/non_intrusive_shell\""
 
 if ! grep "$alias_cmd" ~/.bashrc &>/dev/null; then
@@ -198,6 +200,10 @@ fi
   setup_step fzf $DOTFILES_DIR/scripts/install/fzf
   setup_step fd $DOTFILES_DIR/scripts/install/fd
   setup_step rg $DOTFILES_DIR/scripts/install/rg
-  setup_step_with_status tmux $DOTFILES_DIR/scripts/install/tmux
+  if [[ -n "$DOTFILES_PREBUILT_DIR" ]]; then
+    setup_step_with_status tmux $DOTFILES_DIR/scripts/install/tmux --install-plugins
+  else
+    setup_step_with_status tmux $DOTFILES_DIR/scripts/install/tmux
+  fi
   setup_step nvim $DOTFILES_DIR/scripts/install/nvim --do-all-steps
 EOF

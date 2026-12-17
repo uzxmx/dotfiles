@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Read the two NUL-terminated ACR fields before invoking any other programs.
+set -eo pipefail
+IFS= read -r -d '' username
+IFS= read -r -d '' password
+image=${1:?Expected an ACR image}
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+base="$root/.local/prebuilt"
+
+if ! (source /etc/os-release && [[ $ID == ubuntu && $(dpkg --print-architecture) == amd64 ]]); then
+  echo "Prebuilt tools require Ubuntu amd64. Retry with --no-prebuilt." >&2
+  exit 1
+fi
+
+# Ubuntu's packaged engine needs no extra apt repository or docker group login.
+if ! command -v docker >/dev/null; then
+  sudo apt-get update
+  sudo apt-get install -y docker.io
+fi
+if ! sudo docker info >/dev/null 2>&1; then
+  sudo systemctl start docker
+  sudo docker info >/dev/null
+fi
+
+mkdir -p "$base"
+exec 9>"$base/install.lock"
+flock 9
+work=$(mktemp -d "$base/.install.XXXXXXXX")
+cleanup() {
+  if [ -n "$cid" ]; then sudo docker rm "$cid" >/dev/null || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+mkdir "$work/auth"
+# Keep the client configuration private and independent of ~/.docker.
+printf '%s' "$password" | sudo docker --config "$work/auth" login "${image%%/*}" \
+  --username "$username" --password-stdin
+unset username password
+sudo docker --config "$work/auth" pull "$image"
+rm -rf "$work/auth"
+id=$(sudo docker image inspect --format '{{.Id}}' "$image")
+[[ $id =~ ^sha256:[a-f0-9]{64}$ ]]
+dest="$base/${id#sha256:}"
+if [ ! -d "$dest" ]; then
+  cid=$(sudo docker create "$id")
+  mkdir "$work/bundle"
+  sudo docker cp "$cid:/bundle/." - | tar -xf - --no-same-owner -C "$work/bundle"
+  mv "$work/bundle" "$dest"
+fi
+
+# Only switch after testing the tools at their final paths.
+bash "$root/docker/prebuilt/verify.sh" "$dest" "$root/tool-versions"
+ln -s "$dest" "$work/current"
+mv -Tf "$work/current" "$base/current"
+echo "Activated $image ($id)"
