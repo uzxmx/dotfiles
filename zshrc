@@ -31,7 +31,11 @@ else
 fi
 unset valid_zcompdump
 
-[ -f "$DOTFILES_TARGET_DIR/.zsh_plugins.sh" ] && source "$DOTFILES_TARGET_DIR/.zsh_plugins.sh"
+if [[ -n "$DOTFILES_PREBUILT_DIR" && -s "$DOTFILES_PREBUILT_DIR/plugins/zsh.sh" ]]; then
+  source "$DOTFILES_PREBUILT_DIR/plugins/zsh.sh"
+elif [[ -f "$DOTFILES_TARGET_DIR/.zsh_plugins.sh" ]]; then
+  source "$DOTFILES_TARGET_DIR/.zsh_plugins.sh"
+fi
 source "$DOTFILES_TARGET_DIR/.zsh/configs.zsh"
 source "$DOTFILES_TARGET_DIR/.zsh/aliases.zsh"
 source "$DOTFILES_TARGET_DIR/.zsh/completions.zsh"

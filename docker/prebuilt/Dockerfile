@@ -9,7 +9,11 @@ RUN bash build.sh
 COPY vim/vpm/plug.vim docker/prebuilt/nvim-plugins.lua docker/prebuilt/build-nvim.sh ./
 RUN bash build-nvim.sh
 
+COPY config/tmux/tmux.conf zsh/plugins.txt docker/prebuilt/build-plugins.sh ./
+RUN bash build-plugins.sh
+
 FROM scratch
+COPY --from=builder /bundle/plugins /bundle/plugins
 COPY --from=builder /bundle/bin /bundle/bin
 COPY --from=builder /bundle/functions /bundle/functions
 COPY --from=builder /bundle/nvim /bundle/nvim

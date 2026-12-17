@@ -10,6 +10,7 @@ on:
       - config/mise/config.toml
       - vim/**
       - config/nvim/**
+      - config/tmux/tmux.conf
       - zshrc
       - zsh/**
       - bin_nim/zsh

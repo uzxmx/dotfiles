@@ -12,6 +12,10 @@ the Markdown preview Node dependencies. Neovim uses the activated plugin
 directory directly. Configuration, snippets and generated runtime paths
 stay with the checkout. Rebuild to update plugins or change their list.
 
+Antibody builds the Zsh loader from `zsh/plugins.txt`. TPM and all plugins in
+`config/tmux/tmux.conf` load from the active bundle. Existing local plugin
+directories are left alone. Restart the tmux server to pick up a new image.
+
 ## Publish
 
 Create a private ACR repository named `dotfiles`. In the **dotfiles**
@@ -50,8 +54,8 @@ the image, repository or command arguments.
 
 On first use the script installs Ubuntu's `docker.io` if needed and starts the
 daemon. Docker, pulled images and extracted versions stay on the host.
-The daemon needs direct access to ACR. Git and plugin setup still need network
-access. The default SSH proxy only applies to the shell.
+The daemon needs direct access to ACR. Cloning dotfiles still needs network access.
+Older bundles without plugins use the original online installers. The default SSH proxy only applies to the shell.
 
 The installer locks `~/tmp/dotfiles/.local/prebuilt`, reuses directories keyed by
 image ID and switches `current` after validation. Each version has its own mise

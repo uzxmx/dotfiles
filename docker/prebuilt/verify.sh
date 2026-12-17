@@ -17,6 +17,15 @@ for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version
 done
 bin/tmux -V
+if [ -d plugins ]; then
+  test -s plugins/zsh.sh
+  cmp plugins/plugins.txt "$repo/zsh/plugins.txt"
+  bin/zsh -n plugins/zsh.sh
+  test -x plugins/tmux/tpm/tpm
+  while read -r plugin; do
+    test -d "plugins/tmux/${plugin##*/}"
+  done < <(awk -F"'" '/^set-option -g @plugin / {print $2}' "$repo/config/tmux/tmux.conf")
+fi
 # Older image tags rely on the standalone antibody installer.
 if [ -e bin/antibody ]; then bin/antibody --version; fi
 bin/zsh --version

@@ -12,3 +12,6 @@
 !docker/prebuilt/nvim-plugins.lua
 !vim/vpm/plug.vim
 !docker/prebuilt/build-nvim.sh
+!config/tmux/tmux.conf
+!zsh/plugins.txt
+!docker/prebuilt/build-plugins.sh

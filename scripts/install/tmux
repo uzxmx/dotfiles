@@ -52,6 +52,10 @@ source "$DOTFILES_DIR/scripts/lib/install.sh"
 check_plugins() {
   [ -z "$install_plugins" ] && return
 
+  if [ -n "$DOTFILES_PREBUILT_DIR" ] && [ -x "$DOTFILES_PREBUILT_DIR/plugins/tmux/tpm/tpm" ]; then
+    return 0
+  fi
+
   local plugin
   while read plugin; do
     local dir="$DOTFILES_TARGET_DIR/.config/tmux/plugins/$(basename "$plugin")"
