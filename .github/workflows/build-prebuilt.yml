@@ -49,7 +49,10 @@ jobs:
               -v "$PWD/docker/prebuilt/verify.sh:/verify.sh:ro" \
               -v "$PWD/tool-versions:/versions:ro" \
               "ubuntu:$release" bash -ec '
-                cp -a /source /tmp/tools
+                # Match remote extraction: the verifying user owns the files.
+                # Avoid inheriting group-writable runner directories in FPATH.
+                umask 022
+                cp -R /source /tmp/tools
                 bash /verify.sh /tmp/tools /versions
                 bash /verify.sh /tmp/tools /versions
               '

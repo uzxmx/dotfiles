@@ -13,7 +13,7 @@ bin/tmux -V
 if [ -e bin/antibody ]; then bin/antibody --version; fi
 bin/zsh --version
 FPATH=$(find "$bundle/functions" -type d | paste -sd: -) bin/zsh -fc \
-  'autoload -Uz compinit && compinit -D && zmodload zsh/zle'
+  'autoload -Uz compaudit compinit && compaudit && compinit -D && zmodload zsh/zle'
 nvim/bin/nvim --headless -u NONE '+lua assert(vim.env.VIMRUNTIME ~= nil)' +qa
 for plugin in python nodejs; do
   version=$(awk -v name="$plugin" '$1==name {print $2; exit}' "$versions")
