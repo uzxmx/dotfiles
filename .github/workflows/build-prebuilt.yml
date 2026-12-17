@@ -8,6 +8,8 @@ on:
       - docker/prebuilt/**
       - tool-versions
       - config/mise/config.toml
+      - vim/**
+      - config/nvim/**
       - zshrc
       - zsh/**
       - bin_nim/zsh

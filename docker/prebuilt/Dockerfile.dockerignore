@@ -9,3 +9,6 @@
 !scripts/install/antibody
 !tool-versions
 !docker/prebuilt/build.sh
+!docker/prebuilt/nvim-plugins.lua
+!vim/vpm/plug.vim
+!docker/prebuilt/build-nvim.sh

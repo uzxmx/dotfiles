@@ -1,5 +1,9 @@
 " Check and install vim-plug automatically
-if empty(glob(g:vim_home . '/autoload/plug.vim'))
+let s:plugin_home = g:vim_home
+if !empty($DOTFILES_PREBUILT_DIR) && isdirectory($DOTFILES_PREBUILT_DIR . '/nvim/plugged')
+  let s:plugin_home = $DOTFILES_PREBUILT_DIR . '/nvim'
+  execute 'source ' . fnameescape(s:plugin_home . '/autoload/plug.vim')
+elseif empty(glob(g:vim_home . '/autoload/plug.vim'))
   execute '!curl -fLo ' . g:vim_home . '/autoload/plug.vim --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
   if v:shell_error
     echom 'Failed to download vim-plug.'
@@ -8,7 +12,7 @@ if empty(glob(g:vim_home . '/autoload/plug.vim'))
   autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
 endif
 
-call plug#begin(g:vim_home . '/plugged')
+call plug#begin(s:plugin_home . '/plugged')
 
 " Completion and snippets
 " Plug 'neovim/nvim-lspconfig'
@@ -78,7 +82,7 @@ Plug 'vim-scripts/VisIncr', { 'on': ['I'] }
 " Plug 'kshenoy/vim-signature'
 
 Plug 'junegunn/fzf', { 'do': './install --xdg --all --no-update-rc' }
-Plug 'junegunn/fzf.vim', { 'branch': '48a2d80' }
+Plug 'junegunn/fzf.vim', { 'commit': '48a2d80' }
 
 " Plug 'ctrlpvim/ctrlp.vim'
 

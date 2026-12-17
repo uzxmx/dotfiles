@@ -6,7 +6,13 @@ export PATH="$bundle/bin:$bundle/nvim/bin:$PATH"
 # On retries rcup has linked .local/.config/mise/config.toml above the bundle.
 # Verify only the explicit versions here, without loading or trusting project files.
 export MISE_DATA_DIR="$bundle/mise-data" MISE_OFFLINE=1 MISE_NO_CONFIG=1
+repo=$(cd "$(dirname "$0")/../.." && pwd -P)
 cd "$bundle"
+if [ -d nvim/plugged ]; then
+  test -s nvim/autoload/plug.vim
+  test -s nvim/plugged/markdown-preview.nvim/app/node_modules/@chemzqm/neovim/package.json
+  DOTFILES_PREBUILT_DIR="$bundle" nvim/bin/nvim -l "$repo/docker/prebuilt/nvim-plugins.lua" "$repo/vim/plugins.vim"
+fi
 for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version
 done

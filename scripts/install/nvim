@@ -155,6 +155,10 @@ if [ "$do_all_steps" = "1" ]; then
   "$(dirname "$BASH_SOURCE")/../misc/gen_vimrc"
   "$(dirname "$BASH_SOURCE")/../misc/gen_coc_settings"
 
+  if [ -n "$DOTFILES_PREBUILT_DIR" ] && [ -d "$DOTFILES_PREBUILT_DIR/nvim/plugged" ]; then
+    exit 0
+  fi
+
   # See https://github.com/junegunn/vim-plug/issues/225#issuecomment-583541912
   nvim --headless "+PlugInstall" "+qa!"
   echo 'Installing plugins finished'

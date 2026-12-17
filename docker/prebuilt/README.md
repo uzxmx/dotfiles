@@ -7,6 +7,11 @@ Neovim, tmux, Zsh, antibody, fzf, fd and ripgrep. Zsh is built from the
 source tag pinned in `scripts/install/zsh` with modules linked into the static
 binary. The shell sets `FPATH` to the relocated functions from the same build.
 
+The image includes vim-plug, the plugins declared in `vim/plugins.vim` and
+the Markdown preview Node dependencies. Neovim uses the activated plugin
+directory directly. Configuration, snippets and generated runtime paths
+stay with the checkout. Rebuild to update plugins or change their list.
+
 ## Publish
 
 Create a private ACR repository named `dotfiles`. In the **dotfiles**
