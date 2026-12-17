@@ -7,6 +7,7 @@ on:
       - .github/workflows/build-prebuilt.yml
       - docker/prebuilt/**
       - tool-versions
+      - config/mise/config.toml
       - zshrc
       - zsh/**
       - bin_nim/zsh
@@ -56,10 +57,15 @@ jobs:
                 # Match remote extraction: the verifying user owns the files.
                 # Avoid inheriting group-writable runner directories in FPATH.
                 umask 022
-                cp -R /source /tmp/tools
-                bash docker/prebuilt/verify.sh /tmp/tools /repo/tool-versions
-                bash docker/prebuilt/verify.sh /tmp/tools /repo/tool-versions
-                bash docker/prebuilt/test-shell.sh /tmp/tools
+                # Simulate a new image installed after rcup has already run.
+                target=/tmp/dotfiles/.local
+                bundle=$target/prebuilt/test
+                mkdir -p "$target/.config/mise" "$target/prebuilt"
+                ln -s /repo/config/mise/config.toml "$target/.config/mise/config.toml"
+                cp -R /source "$bundle"
+                bash docker/prebuilt/verify.sh "$bundle" /repo/tool-versions
+                bash docker/prebuilt/verify.sh "$bundle" /repo/tool-versions
+                bash docker/prebuilt/test-shell.sh "$bundle"
               '
           done
       - name: Publish tested image from the default branch

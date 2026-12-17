@@ -3,7 +3,9 @@ set -euo pipefail
 bundle=$1
 versions=$2
 export PATH="$bundle/bin:$bundle/nvim/bin:$PATH"
-export MISE_DATA_DIR="$bundle/mise-data" MISE_OFFLINE=1
+# On retries rcup has linked .local/.config/mise/config.toml above the bundle.
+# Verify only the explicit versions here, without loading or trusting project files.
+export MISE_DATA_DIR="$bundle/mise-data" MISE_OFFLINE=1 MISE_NO_CONFIG=1
 cd "$bundle"
 for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version
