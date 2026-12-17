@@ -11,7 +11,8 @@ cd "$bundle"
 if [ -d nvim/plugged ]; then
   test -s nvim/autoload/plug.vim
   test -s nvim/plugged/markdown-preview.nvim/app/node_modules/@chemzqm/neovim/package.json
-  DOTFILES_PREBUILT_DIR="$bundle" nvim/bin/nvim -l "$repo/docker/prebuilt/nvim-plugins.lua" "$repo/vim/plugins.vim"
+  DOTFILES_PREBUILT_DIR="$bundle" nvim/bin/nvim --headless -n -i NONE --noplugin \
+    -u "$repo/docker/prebuilt/nvim-plugins.lua" -c cquit -- "$repo/vim/plugins.vim"
 fi
 for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version

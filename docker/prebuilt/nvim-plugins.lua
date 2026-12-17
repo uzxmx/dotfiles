@@ -1,10 +1,13 @@
 -- Use vim-plug itself to resolve names, lazy plugins and revision pins.
+-- Run during startup (-u) so plug#end() skips reloading plugins that can
+-- make the install progress buffer unmodifiable before vim-plug finishes.
+local plugins, mode = unpack(vim.fn.argv())
 local home = assert(vim.env.DOTFILES_PREBUILT_DIR) .. '/nvim'
 vim.g.vim_home = home
 vim.opt.runtimepath:prepend(home)
-vim.cmd.source(vim.fn.fnameescape(arg[1]))
+vim.cmd.source(vim.fn.fnameescape(plugins))
 assert(next(vim.g.plugs), 'Empty Neovim plugin list')
-if arg[2] == 'install' then
+if mode == 'install' then
   -- fzf is already in bin. Run yarn separately so failures stop the build.
   vim.cmd([[
     unlet g:plugs.fzf.do g:plugs['markdown-preview.nvim'].do
@@ -17,7 +20,7 @@ if arg[2] == 'install' then
 end
 for name, spec in pairs(vim.g.plugs) do
   assert(vim.fn.isdirectory(spec.dir) == 1 and #vim.fn.readdir(spec.dir) > 0, name)
-  if arg[2] == 'install' then
+  if mode == 'install' then
     local function git(...)
       local result = vim.system({'git', '-C', spec.dir, ...}):wait()
       assert(result.code == 0, name .. ': ' .. result.stderr)
@@ -33,3 +36,5 @@ for name, spec in pairs(vim.g.plugs) do
     end
   end
 end
+-- On a Lua error startup continues to -c cquit, giving the caller a failure.
+vim.cmd('qa!')
