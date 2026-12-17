@@ -102,8 +102,12 @@ bindkey "^[m" copy-prev-shell-word
 if [[ "$OSTYPE" == darwin* ]]; then
   ls -G . &>/dev/null && alias ls='ls -G'
 else
-  if [[ -z "$LS_COLORS" ]]; then
-    (( $+commands[dircolors] )) && eval "$(dircolors -b)"
+  if (( $+commands[dircolors] )); then
+    if [[ -r "$DOTFILES_TARGET_DIR/.dircolors" ]]; then
+      eval "$(dircolors -b "$DOTFILES_TARGET_DIR/.dircolors")"
+    elif [[ -z "$LS_COLORS" ]]; then
+      eval "$(dircolors -b)"
+    fi
   fi
 
   ls --color -d . &>/dev/null && alias ls='ls --color=tty' || { ls -G . &>/dev/null && alias ls='ls -G' }
