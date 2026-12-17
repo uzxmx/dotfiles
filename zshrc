@@ -76,7 +76,10 @@ if [[ "$DOTFILES_VERSION_MANAGER" == mise ]]; then
     # Drop asdf shims inherited from a parent shell, so they don't silently
     # serve tools that mise doesn't manage.
     path=(${path:#$ASDF_DATA_DIR/shims})
-    eval "$("$mise_bin" activate zsh)"
+    # Non-interactive prebuilt shells need the pinned runtimes ahead of mise shims.
+    if [[ -z "$DOTFILES_PREBUILT_DIR" || -o interactive ]]; then
+      eval "$("$mise_bin" activate zsh)"
+    fi
   else
     echo "mise not found, falling back to asdf. Run \`$DOTFILES_DIR/scripts/install/mise\` to install it." >&2
     DOTFILES_VERSION_MANAGER=asdf
