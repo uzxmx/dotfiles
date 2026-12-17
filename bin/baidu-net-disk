@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""百度网盘命令行工具，支持登录、分批上传和查看网盘内容。"""
+import argparse
+import fcntl
+import getpass
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import sys
+import time
+from typing import NamedTuple
+
+
+UNSUPPORTED_PATH = re.compile(r'[<>|:"*?\\\x00-\x1f]| (?=/|$)')
+
+
+class Item(NamedTuple):
+    local: Path
+    remote: str
+    size: int
+    modified: int
+    policy: str
+
+    def unchanged(self):
+        info = self.local.lstat()
+        return (stat.S_ISREG(info.st_mode) and self.local.resolve() == self.local
+                and (info.st_size, info.st_mtime_ns) == (self.size, self.modified))
+
+
+def batches(items, count, limit):
+    batch = []
+    size = length = 0
+    for item in items:
+        cost = max(len(os.fsencode(item.local)), len(item.remote.encode())) + 1
+        if batch and (item.local.parent != batch[0].local.parent
+                      or item.policy != batch[0].policy or len(batch) >= count
+                      or size + item.size > limit or length + cost > 96000):
+            yield batch
+            batch = []
+            size = length = 0
+        batch.append(item)
+        size += item.size
+        length += cost
+    if batch:
+        yield batch
+
+
+def metadata(output):
+    # v4.0.2 meta prints exact bytes. ls rounds them to human-readable units.
+    sizes = {}
+    path = None
+    for line in output.splitlines():
+        if re.match(r'^\[\d+\] - ', line):
+            path = None
+        name = re.fullmatch(r'\s*文件路径\s+(/.*)', line)
+        size = re.match(r'\s*文件大小\s+(\d+),', line)
+        if name:
+            path = name[1].rstrip()
+        if path and size:
+            sizes[path] = int(size[1])
+            path = None
+    return sizes
+
+
+def query(*args):
+    return subprocess.run([PCS, *args], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                          encoding="utf-8", errors="replace", timeout=120).stdout
+
+
+def account():
+    match = re.search(r'当前帐号 uid: ([1-9]\d*),', query("who"))
+    if not match:
+        raise RuntimeError("请先运行 baidu-net-disk login --cookies 登录")
+    return match[1]
+
+
+def ensure_directory(dest, ready):
+    path = PurePosixPath("/")
+    for part in PurePosixPath(dest).parts[1:]:
+        path /= part
+        if path in ready:
+            continue
+        remote = str(path)
+        directory = rf"(?m)^\s*目录路径\s+{re.escape(remote)}\s*$"
+        info = query("meta", remote)
+        if not re.search(directory, info):
+            if re.search(r"(?m)^\s*文件路径\s+", info):
+                raise FileExistsError(f"网盘路径已被同名文件占用，无法创建目录 {remote}")
+            # mkdir can exit zero on failure. Confirm ambiguous results with meta.
+            result = query("mkdir", remote)
+            if f"创建目录成功: {remote}" not in result.splitlines():
+                if not re.search(directory, query("meta", remote)):
+                    raise RuntimeError(f"无法创建或确认网盘目录 {remote}，{result.strip()}")
+            else:
+                print(f"已创建网盘目录 {remote}", flush=True)
+        ready.add(path)
+
+
+def verify(batch):
+    sizes = {}
+    # meta stops at the first missing path, even on exit code zero.
+    for start in range(0, len(batch), 25):
+        group = batch[start:start + 25]
+        while group:
+            try:
+                output = query("meta", *(i.remote for i in group))
+            except subprocess.TimeoutExpired:
+                print("网盘查询超时", file=sys.stderr)
+                break
+            sizes.update(metadata(output))
+            headers = re.findall(r'^\[(\d+)\] - ', output, re.M)
+            if not headers:
+                break
+            group = group[int(headers[-1]) + 1:]
+    return sizes
+
+
+def scan(args, db, fail):
+    def error(exc):
+        fail(exc.filename, str(exc))
+
+    for folder, dirs, names in os.walk(args.source, onerror=error):
+        parent = Path(folder)
+        for name in sorted(dirs):
+            path = parent / name
+            if path.is_symlink() or name in {".Trash", ".Trashes", ".Spotlight-V100",
+                                              ".fseventsd", "System Volume Information",
+                                              "$RECYCLE.BIN"} or re.fullmatch(r"\.Trash-\d+", name):
+                dirs.remove(name)
+        dirs.sort()
+        for name in sorted(names):
+            path = parent / name
+            if name == ".DS_Store" or path.is_symlink():
+                continue
+            try:
+                info = path.lstat()
+                str(path).encode()
+            except (OSError, UnicodeError) as exc:
+                fail(path, str(exc))
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            if info.st_size == 0:
+                fail(path, "空文件（0 字节），BaiduPCS-Go 会忽略此文件")
+                continue
+            invalid = UNSUPPORTED_PATH.search(str(path))
+            if invalid:
+                reason = "文件名或目录名末尾有空格" if invalid[0] == " " else f"路径包含不支持的字符 {invalid[0]!r}"
+                fail(path, reason)
+                continue
+            remote = str(args.target / path.relative_to(args.source))
+            policy = "skip"
+            if db is not None:
+                old = db.execute("SELECT size, modified FROM done WHERE path=?", (remote,)).fetchone()
+                if old == (info.st_size, info.st_mtime_ns):
+                    args.skipped += 1
+                    continue
+                if old:
+                    if not args.overwrite_changed:
+                        fail(path, "本地文件已变化，默认保留云端版本")
+                        continue
+                    policy = "overwrite"
+            yield Item(path, remote, info.st_size, info.st_mtime_ns, policy)
+
+
+def upload(batch, args, db, fail, ready):
+    for attempt in range(args.retries + 1):
+        if attempt:
+            time.sleep(min(60, 2 ** attempt))
+        if account() != args.uid:
+            raise RuntimeError("百度帐号已切换，停止上传")
+        pending = []
+        for item in batch:
+            if item.unchanged():
+                pending.append(item)
+            else:
+                fail(item.local, "扫描后文件发生变化")
+        if not pending:
+            return
+        dest = str(PurePosixPath(pending[0].remote).parent)
+        try:
+            ensure_directory(dest, ready)
+        except (FileExistsError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            if isinstance(exc, FileExistsError) or attempt == args.retries:
+                for item in pending:
+                    fail(item.local, str(exc))
+                return
+            print(f"{exc}，稍后重试", file=sys.stderr)
+            batch = pending
+            continue
+        # Never pass a source directory to PCS. It would recursively expand it.
+        result = subprocess.run([PCS, "upload", "--policy", pending[0].policy,
+                                 "--retry", "0", *(str(i.local) for i in pending), dest],
+                                stdin=subprocess.DEVNULL)
+        # A partial failure still leaves completed files. When overwriting,
+        # the old remote file can have the same length as the new one.
+        sizes = verify(pending) if result.returncode == 0 or pending[0].policy == "skip" else {}
+        batch = []
+        with db:
+            for item in pending:
+                if not item.unchanged():
+                    fail(item.local, "上传时文件发生变化")
+                elif sizes.get(item.remote) == item.size:
+                    db.execute("INSERT OR REPLACE INTO done VALUES (?, ?, ?)",
+                               (item.remote, item.size, item.modified))
+                    args.verified += 1
+                elif attempt == args.retries:
+                    fail(item.local, "上传失败或云端路径、字节数未通过校验")
+                else:
+                    batch.append(item)
+        if not batch:
+            return
+        # A directory may have been removed since the first batch.
+        ready.discard(PurePosixPath(dest))
+
+
+def run(args):
+    args.verified = args.skipped = args.failed = 0
+    report = db = None
+
+    def fail(path, reason):
+        args.failed += 1
+        print(f"未完成 {path!s} — {reason}", file=sys.stderr)
+        if report:
+            print(json.dumps(dict(path=str(path), error=reason)), file=report, flush=True)
+
+    if not args.dry_run:
+        args.uid = account()
+        if "总空间:" not in query("quota"):
+            raise RuntimeError("无法获取网盘容量，请检查登录状态及网络")
+        state = Path.home() / ".local/state/baidu-upload"
+        if args.source == state.resolve() or args.source in state.resolve().parents:
+            raise RuntimeError("源目录包含任务数据库，请指定单独的数据目录")
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        key = hashlib.sha256(f"{args.uid}\0{args.source}\0{args.target}".encode()).hexdigest()[:20]
+        lock = (state / "upload.lock").open("a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("已有上传任务正在运行")
+        db = sqlite3.connect(state / (key + ".sqlite"))
+        db.execute("CREATE TABLE IF NOT EXISTS done(path TEXT PRIMARY KEY, size INTEGER, modified INTEGER)")
+        report = (state / (key + ".jsonl")).open("w")
+        print(f"百度 UID {args.uid}，本次未完成清单 {report.name}", flush=True)
+
+    print(f"扫描 {args.source} → {args.target}", flush=True)
+    groups = list(batches(scan(args, db, fail), args.batch_files, args.batch_mib * 1024**2))
+    total = sum(map(len, groups))
+    size = sum(i.size for group in groups for i in group)
+    print(f"共 {total} 个待处理文件，{size} 字节，{len(groups)} 批，已记录跳过 {args.skipped}", flush=True)
+    ready = set()
+    for n, group in enumerate(groups, 1):
+        print(f"[{n}/{len(groups)}] {group[0].local.parent}  {len(group)} 个文件", flush=True)
+        if not args.dry_run:
+            upload(group, args, db, fail, ready)
+            print(f"已核对 {args.verified}/{total}，未完成 {args.failed}", flush=True)
+    summary = dict(verified=args.verified, skipped=args.skipped, failed=args.failed)
+    if report:
+        print(json.dumps(dict(summary=summary)), file=report)
+        report.close()
+        db.close()
+    print("仅预览，未访问网盘" if args.dry_run else "任务结束", summary)
+    return int(args.failed > 0)
+
+
+def login(cookies):
+    if cookies is None:
+        return subprocess.call([PCS, "login"])
+    if cookies is True:
+        cookies = getpass.getpass("百度网盘 Cookie（输入不显示）: ")
+    cookies = cookies.strip()
+    if not cookies or "\n" in cookies or "\r" in cookies:
+        raise RuntimeError("请提供一行非空的 Cookie")
+    # v4.0.2 can return zero even when cookie authentication fails.
+    result = subprocess.run([PCS, "login", "--cookies=" + cookies],
+                            capture_output=True, encoding="utf-8", errors="replace")
+    if result.returncode or "百度帐号登录成功:" not in result.stdout:
+        raise RuntimeError("Cookie 登录失败，请检查网盘 Cookie 和网络连接")
+    print("百度帐号登录成功")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""使用示例
+  bash scripts/install/baidu_net_disk_cli
+  baidu-net-disk login --cookies
+  baidu-net-disk upload /mnt/usb /移动硬盘备份 --dry-run
+  baidu-net-disk upload /mnt/usb /移动硬盘备份
+  baidu-net-disk ls /移动硬盘备份/usb
+  baidu-net-disk meta "/移动硬盘备份/usb/照片 1.jpg"
+""",
+    )
+    commands = parser.add_subparsers(dest="command", title="子命令")
+    auth = commands.add_parser("login", help="登录百度网盘",
+                               epilog="建议只写 --cookies 后按提示粘贴，避免留下 Shell 历史。"
+                                      "BaiduPCS-Go 的进程参数可能对本机其他用户可见。")
+    auth.add_argument("--cookies", nargs="?", const=True, metavar="COOKIE",
+                      help="使用网盘 Cookie 登录，省略值时隐藏输入")
+    commands.add_parser("who", help="查看当前帐号")
+    commands.add_parser("quota", help="查看网盘容量")
+    listing = commands.add_parser("ls", aliases=["list"], help="查看网盘目录")
+    listing.add_argument("path", nargs="?", default="/", help="网盘目录，默认根目录")
+    detail = commands.add_parser("meta", help="查看文件或目录详情")
+    detail.add_argument("paths", nargs="+", help="一个或多个网盘路径")
+    transfer = commands.add_parser(
+        "upload", help="分批上传目录，重跑相同命令可继续任务",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""使用示例
+  baidu-net-disk upload /mnt/usb /移动硬盘备份 --dry-run
+  baidu-net-disk upload /mnt/usb /移动硬盘备份
+
+以上命令将 /mnt/usb/照片.jpg 上传到 /移动硬盘备份/usb/照片.jpg。
+默认跳过同名文件，仅核对路径和字节数。
+忽略符号链接和空目录，空文件会列入未完成清单。
+进度和未完成清单保存在 ~/.local/state/baidu-upload/。
+重跑会跳过大小和修改时间未变的已核对文件，不重新检查云端。
+中断的单个文件可能需要从头上传。""",
+    )
+    transfer.add_argument("source", type=Path, help="本地目录，保留目录名和层级，包含隐藏文件")
+    transfer.add_argument("target", type=PurePosixPath, help="网盘父目录的绝对路径，缺少的目录会逐级创建")
+    transfer.add_argument("--dry-run", action="store_true", help="离线预览全部批次，不读取进度")
+    transfer.add_argument("--batch-files", type=int, default=500, help="每批最多文件数，默认 500")
+    transfer.add_argument("--batch-mib", type=int, default=20480, help="每批 MiB，默认 20480，超大文件单独一批")
+    transfer.add_argument("--retries", type=int, default=3, help="未通过校验的重试次数，默认 3")
+    transfer.add_argument("--overwrite-changed", action="store_true",
+                          help="允许覆盖本任务已核对且本地大小或修改时间变化的文件")
+
+    argv = sys.argv[1:]
+    if not argv or argv == ["help"]:
+        parser.print_help()
+        return 0
+    if argv[0] == "help":
+        argv = argv[1:] + ["--help"]
+    # Keep existing upload jobs using the original directory-first syntax.
+    if (argv[0] not in commands.choices and argv[0] not in ("-h", "--help")
+            and (argv[0].startswith("-") or Path(argv[0]).is_dir())):
+        argv.insert(0, "upload")
+    args = parser.parse_args(argv)
+    if not getattr(args, "dry_run", False) and not shutil.which(PCS):
+        parser.error("找不到 BaiduPCS-Go，请在仓库根目录运行 bash scripts/install/baidu_net_disk_cli 并检查 PATH")
+    if args.command == "login":
+        return login(args.cookies)
+    if args.command in ("who", "quota"):
+        return subprocess.call([PCS, args.command])
+    if args.command in ("ls", "list"):
+        return subprocess.call([PCS, "ls", args.path])
+    if args.command == "meta":
+        return subprocess.call([PCS, "meta", *args.paths])
+
+    args.source = args.source.expanduser()
+    source_name = args.source.name
+    args.source = args.source.resolve()
+    if not args.source.is_dir():
+        parser.error("找不到源目录，请检查硬盘挂载点")
+    if not source_name or source_name == "..":
+        source_name = args.source.name
+    if not source_name:
+        parser.error("文件系统根目录没有目录名，请指定要上传的子目录")
+    args.target = args.target / source_name
+    if not args.target.is_absolute() or args.target.root != "/" or ".." in args.target.parts:
+        parser.error("请使用不含通配符或 .. 的网盘绝对路径")
+    invalid = UNSUPPORTED_PATH.search(str(args.target))
+    if invalid:
+        parser.error(f"网盘目标路径包含不支持的字符 {invalid[0]!r}")
+    if min(args.batch_files, args.batch_mib) < 1 or args.retries < 0:
+        parser.error("批次上限必须为正，重试次数不得为负")
+    return run(args)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    sibling = Path(__file__).resolve().with_name("BaiduPCS-Go")
+    PCS = str(sibling) if sibling.is_file() else shutil.which("BaiduPCS-Go") or "BaiduPCS-Go"
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit("已中断")
+    except (OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
+        sys.exit(str(exc))

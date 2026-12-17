@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#
+# Install BaiduPCS-Go (https://github.com/qjfoidnh/BaiduPCS-Go)
+
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." &>/dev/null && pwd -P)}"
+export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
+
+source "$DOTFILES_DIR/scripts/lib/install.sh"
+
+check_command BaiduPCS-Go &> /dev/null && exit
+[[ -x "$DOTFILES_TARGET_DIR/bin/BaiduPCS-Go" ]] && exit
+
+version="4.0.2"
+is_linux || abort "Unsupported system"
+if is_arm64; then
+  arch="arm64"
+  sha256="d3568749f6475f9409b2d395466fa495133ca97f0582dbb15649a7074ed0b7fc"
+elif [[ "$(uname -m)" == x86_64 ]]; then
+  arch="amd64"
+  sha256="b5f51388b510433668ca22fa5a1cb8840fb4d9725c5edc830554645010a62339"
+else
+  abort "Unsupported architecture"
+fi
+
+create_tmpdir tmpdir
+name="BaiduPCS-Go-v$version-linux-$arch"
+archive="$tmpdir/$name.zip"
+"$DOTFILES_DIR/bin/get" "https://github.com/qjfoidnh/BaiduPCS-Go/releases/download/v$version/$name.zip" "$archive"
+echo "$sha256  $archive" | sha256sum -c -
+unzip -p "$archive" "$name/BaiduPCS-Go" > "$tmpdir/BaiduPCS-Go"
+mkdir -p "$DOTFILES_TARGET_DIR/bin"
+install -m 755 "$tmpdir/BaiduPCS-Go" "$DOTFILES_TARGET_DIR/bin/BaiduPCS-Go"
