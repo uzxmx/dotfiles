@@ -20,6 +20,10 @@ release jdx/mise "v$v" "mise-v$v-linux-x64-musl" /bundle
 v=$(version uv)
 release astral-sh/uv "$v" uv-x86_64-unknown-linux-musl /bundle/bin
 release neovim/neovim "$(version nvim)" nvim-linux-x86_64 /bundle/nvim
+v=$(version jq)
+curl -fsSL --retry 4 "https://github.com/jqlang/jq/releases/download/jq-$v/jq-linux-amd64" -o /bundle/bin/jq
+chmod +x /bundle/bin/jq
+test "$(/bundle/bin/jq --version)" = "jq-$v"
 v=$(version fd)
 release sharkdp/fd "v$v" "fd-v$v-x86_64-unknown-linux-musl" /tmp
 v=$(version rg)

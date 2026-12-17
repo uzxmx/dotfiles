@@ -16,6 +16,10 @@ fi
 for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version
 done
+# Older tags predate jq.
+if [ -e bin/jq ]; then
+  echo '{"value":42}' | bin/jq -e '.value == 42' >/dev/null
+fi
 bin/tmux -V
 if [ -d plugins ]; then
   test -s plugins/zsh.sh

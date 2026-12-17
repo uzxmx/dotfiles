@@ -28,6 +28,7 @@ on:
       - scripts/install/antibody
       - scripts/install/fd
       - scripts/install/rg
+      - scripts/install/jq
 
 permissions:
   contents: read
