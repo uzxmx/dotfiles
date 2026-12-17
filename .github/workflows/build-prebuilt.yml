@@ -34,8 +34,8 @@ jobs:
           bash docker/prebuilt/test-install.sh
       - name: Build and extract the bundle
         run: |
-          docker build -f docker/prebuilt/Dockerfile -t dotfiles-tools:test .
-          cid=$(docker create dotfiles-tools:test)
+          docker build -f docker/prebuilt/Dockerfile -t dotfiles:test .
+          cid=$(docker create dotfiles:test)
           trap 'docker rm "$cid"' EXIT
           mkdir "$RUNNER_TEMP/bundle"
           docker cp "$cid:/bundle/." - | tar -xf - --no-same-owner -C "$RUNNER_TEMP/bundle"
@@ -60,9 +60,9 @@ jobs:
           ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
           ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
         run: |
-          image="${ACR_REGISTRY:?}/${ACR_NAMESPACE:?}/dotfiles-tools"
+          image="${ACR_REGISTRY:?}/${ACR_NAMESPACE:?}/dotfiles"
           printf '%s' "${ACR_PASSWORD:?}" | docker login "$ACR_REGISTRY" --username "${ACR_USERNAME:?}" --password-stdin
           for tag in "sha-$GITHUB_SHA" latest; do
-            docker tag dotfiles-tools:test "$image:$tag"
+            docker tag dotfiles:test "$image:$tag"
             docker push "$image:$tag"
           done

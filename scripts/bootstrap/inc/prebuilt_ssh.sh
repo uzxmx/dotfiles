@@ -10,7 +10,7 @@ if [[ ! $registry =~ ^[a-zA-Z0-9.-]+$ || ! $namespace =~ ^[a-z0-9_.-]+$ ||
   echo "Invalid ACR registry, namespace or tag" >&2
   exit 1
 fi
-image="$registry/$namespace/dotfiles-tools:$prebuilt_tag"
+image="$registry/$namespace/dotfiles:$prebuilt_tag"
 # Keep the secrets out of child environments (including ssh and its helpers).
 export -n ACR_USERNAME ACR_PASSWORD
 connection=(ssh)

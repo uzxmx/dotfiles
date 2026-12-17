@@ -29,7 +29,7 @@ printf '#!/bin/sh\necho amd64\n' >bin/dpkg
 chmod +x bin/*
 echo 'test -f "$1/valid"' >docker/prebuilt/verify.sh
 install_image() {
-  printf 'reader\0fake-password\0' | scripts/install/prebuilt_bundle example.test/ns/dotfiles-tools:test
+  printf 'reader\0fake-password\0' | scripts/install/prebuilt_bundle example.test/ns/dotfiles:test
 }
 touch fixture/valid
 export BUILD=1

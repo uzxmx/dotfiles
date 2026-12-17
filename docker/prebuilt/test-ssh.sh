@@ -24,7 +24,7 @@ SH
 cat >"$HOME/tmp/dotfiles/scripts/install/prebuilt_bundle" <<'SH'
 #!/usr/bin/env bash
 set -e
-[[ $1 == example.test/sample/dotfiles-tools:sha-test ]]
+[[ $1 == example.test/sample/dotfiles:sha-test ]]
 cmp "$HOME/expected" -
 touch "$HOME/verified"
 SH

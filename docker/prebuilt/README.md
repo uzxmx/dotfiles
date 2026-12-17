@@ -7,7 +7,7 @@ Neovim, tmux, Zsh, fzf, fd and ripgrep.
 
 ## Publish
 
-Create a private ACR repository named `dotfiles-tools`. In the **dotfiles**
+Create a private ACR repository named `dotfiles`. In the **dotfiles**
 GitHub repository configure the Actions secrets `ACR_REGISTRY`, `ACR_NAMESPACE`,
 `ACR_USERNAME` and `ACR_PASSWORD`. Use the Registry hostname without a scheme
 and a Registry password with push access. Secrets in the separate

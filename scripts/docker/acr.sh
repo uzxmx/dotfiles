@@ -17,17 +17,23 @@ pushed images can be listed later without querying ACR directly.
 Commands:
   push <image> [<acr_tag>]   Pull an image on a runner and push it to ACR
   list                       List images already pushed to ACR
-  login                      (Re)set ACR credentials (username/password) on GitHub
+  login [--repo [OWNER/]REPO] [--from-env]
+                             Set four ACR Actions secrets in an existing GitHub
+                             repo (default: $ACR_GH_REPO under your GitHub account)
 
 Config (env vars):
   DOCKER_ACR_REGISTRY   ACR registry, default is registry.cn-shanghai.aliyuncs.com
   DOCKER_ACR_NAMESPACE  ACR namespace
+  ACR_USERNAME          ACR login for login --from-env
+  ACR_PASSWORD          ACR password for login --from-env
 
 Examples:
   $ docker acr push mysql:8.0.39
   $ docker acr push nginx:alpine myns/nginx:alpine
   $ docker acr list
-  $ docker acr login              # after switching to a different ACR account
+  $ docker acr login
+  $ docker acr login --repo dotfiles
+  $ docker acr login --repo uzxmx/dotfiles --from-env
 EOF
   exit 1
 }
@@ -316,27 +322,54 @@ cmd_acr_list() {
 }
 
 cmd_acr_login() {
-  [ "$1" = "-h" ] && usage_acr
+  local repo="$ACR_GH_REPO" selected= from_env= full_repo owner username password
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --repo)
+        if [ -n "$selected" ] || [[ ! $2 =~ ^([A-Za-z0-9][A-Za-z0-9-]*/)?[A-Za-z0-9_.][A-Za-z0-9_.-]*$ ]]; then
+          echo "Expected one --repo REPO or --repo OWNER/REPO" >&2
+          return 1
+        fi
+        repo="$2"
+        selected=1
+        shift
+        ;;
+      --from-env) from_env=1 ;;
+      -h | --help) usage_acr ;;
+      *) echo "Unknown login option: $1" >&2; return 1 ;;
+    esac
+    shift
+  done
 
   _acr_load_config
-
-  local full_repo
-  full_repo="$(gh repo view "$ACR_GH_REPO" --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  if [[ $repo != */* ]]; then
+    owner=$(gh api user --jq .login)
+    repo="$owner/$repo"
+  fi
+  full_repo=$(gh repo view "$repo" --json nameWithOwner --jq '.nameWithOwner')
   if [ -z "$full_repo" ]; then
-    echo "GitHub repo '$ACR_GH_REPO' not found."
-    echo "Push an image first: docker acr push <image>"
-    exit 1
+    echo "Cannot resolve GitHub repository '$repo'." >&2
+    return 1
   fi
 
-  local username password
-  printf "ACR_USERNAME: "
-  read -r username
-  printf "ACR_PASSWORD: "
-  read -rs password
-  echo
+  echo "Setting ACR Actions secrets for $full_repo"
+  if [ -n "$from_env" ]; then
+    username="$ACR_USERNAME"
+    password="$ACR_PASSWORD"
+  else
+    printf "ACR_USERNAME: "
+    IFS= read -r username
+    printf "ACR_PASSWORD: "
+    IFS= read -rs password
+    echo
+  fi
+  if [ -z "$username" ] || [ -z "$password" ]; then
+    echo "ACR_USERNAME and ACR_PASSWORD must both be nonempty." >&2
+    return 1
+  fi
 
-  gh secret set ACR_USERNAME  --repo "$full_repo" --body "$username"
-  gh secret set ACR_PASSWORD  --repo "$full_repo" --body "$password"
+  printf '%s' "$username" | gh secret set ACR_USERNAME --repo "$full_repo"
+  printf '%s' "$password" | gh secret set ACR_PASSWORD --repo "$full_repo"
   gh secret set ACR_REGISTRY  --repo "$full_repo" --body "$DOCKER_ACR_REGISTRY"
   gh secret set ACR_NAMESPACE --repo "$full_repo" --body "$DOCKER_ACR_NAMESPACE"
 
