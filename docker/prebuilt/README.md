@@ -54,8 +54,14 @@ data directory. A failed pull or verification stops setup and preserves the
 previous selection. Omit `--prebuilt` or use `--no-prebuilt` to skip downloading.
 Already activated tools remain available to `non_intrusive_shell`.
 
+During setup, Neovim checks that mise and the Python and Node.js executables
+resolve to the activated bundle. A mismatch stops setup before any runtime
+downloads. Images missing the required Zsh modules must be rebuilt.
+
 ## Local checks
 
 Run `bash docker/prebuilt/test-ssh.sh` on macOS or Ubuntu and
 `bash docker/prebuilt/test-install.sh` on Ubuntu. Both use fake credentials
-and stub external operations. The Actions workflow also tests real binaries.
+and stub external operations. The Actions workflow also tests real binaries
+and runs `test-shell.sh` after verification to check non-interactive startup
+with the repository's Zsh configuration and no plugin downloads.

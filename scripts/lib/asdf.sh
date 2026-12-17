@@ -126,6 +126,21 @@ install_plugin_package() {
   fi
 }
 
+# Check the activated bundle without installing anything or using asdf shims.
+check_prebuilt_runtimes() {
+  local plugin tool version runtime
+  [[ "$DOTFILES_VERSION_MANAGER" == mise && "$(type -P mise)" -ef "$DOTFILES_PREBUILT_DIR/bin/mise" ]] || return 1
+  for plugin in python nodejs; do
+    tool=$(_mise_tool_name "$plugin")
+    version=$(parse_package_version "$plugin")
+    runtime="$DOTFILES_PREBUILT_DIR/$tool/$version"
+    if ! [[ "$(find_package_path "$plugin")" -ef "$runtime" && "$(type -P "$tool")" -ef "$runtime/bin/$tool" ]]; then
+      echo "Expected $tool@$version from $runtime" >&2
+      return 1
+    fi
+  done
+}
+
 find_package_path() {
   if [ "$DOTFILES_VERSION_MANAGER" = mise ]; then
     local pinned

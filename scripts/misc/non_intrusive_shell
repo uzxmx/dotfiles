@@ -24,11 +24,13 @@ if [ -d "$bundle" ]; then
   export DOTFILES_VERSION_MANAGER=mise
   export MISE_DATA_DIR="$bundle/mise-data"
   export FPATH="$(find -L "$bundle/functions" -type d | paste -sd: -)${FPATH:+:$FPATH}"
-  PATH="$bundle/bin:$bundle/nvim/bin:$PATH"
+  DOTFILES_PREBUILT_PATH="$bundle/bin:$bundle/nvim/bin"
   # Non-interactive zsh does not run mise's prompt hook.
   while read -r plugin version; do
-    PATH="$bundle/${plugin%js}/$version/bin:$PATH"
+    DOTFILES_PREBUILT_PATH="$bundle/${plugin%js}/$version/bin:$DOTFILES_PREBUILT_PATH"
   done <"$bundle/tool-versions"
+  export DOTFILES_PREBUILT_PATH
+  PATH="$DOTFILES_PREBUILT_PATH:$PATH"
 fi
 if ! check_command zsh &>/dev/null; then
   echo "Zsh not found. Installing..."

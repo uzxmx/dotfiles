@@ -7,6 +7,11 @@ on:
       - .github/workflows/build-prebuilt.yml
       - docker/prebuilt/**
       - tool-versions
+      - zshrc
+      - zsh/**
+      - bin_nim/zsh
+      - scripts/misc/non_intrusive_shell
+      - scripts/lib/asdf.sh
       - scripts/bootstrap/setup_remote
       - scripts/bootstrap/inc/prebuilt_ssh.sh
       - scripts/bootstrap/inc/non_intrusive_mode_setup
@@ -46,15 +51,15 @@ jobs:
           for release in 22.04 24.04; do
             docker run --rm --network none \
               -v "$RUNNER_TEMP/bundle:/source:ro" \
-              -v "$PWD/docker/prebuilt/verify.sh:/verify.sh:ro" \
-              -v "$PWD/tool-versions:/versions:ro" \
+              -v "$PWD:/repo:ro" -w /repo \
               "ubuntu:$release" bash -ec '
                 # Match remote extraction: the verifying user owns the files.
                 # Avoid inheriting group-writable runner directories in FPATH.
                 umask 022
                 cp -R /source /tmp/tools
-                bash /verify.sh /tmp/tools /versions
-                bash /verify.sh /tmp/tools /versions
+                bash docker/prebuilt/verify.sh /tmp/tools /repo/tool-versions
+                bash docker/prebuilt/verify.sh /tmp/tools /repo/tool-versions
+                bash docker/prebuilt/test-shell.sh /tmp/tools
               '
           done
       - name: Publish tested image from the default branch

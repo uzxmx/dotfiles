@@ -78,9 +78,14 @@ check_link() {
 }
 
 if [ "$do_all_steps" = "1" ]; then
-  for script in python nodejs; do
-    "$(dirname "$BASH_SOURCE")/$script"
-  done
+  if [ -n "$DOTFILES_PREBUILT_DIR" ]; then
+    source "$DOTFILES_DIR/scripts/lib/asdf.sh"
+    check_prebuilt_runtimes || abort "Prebuilt runtimes unavailable. Run ssh-utils sd --prebuilt again."
+  else
+    for script in python nodejs; do
+      "$(dirname "$BASH_SOURCE")/$script"
+    done
+  fi
 fi
 
 install_from_prebuilt() {

@@ -40,6 +40,8 @@ extract "https://github.com/zsh-users/zsh/archive/refs/tags/zsh-$v.tar.gz" /tmp/
   autoreconf
   # Link modules into zsh. Static ncurses needs the separate terminfo library.
   LIBS=-ltinfo ./configure --prefix=/bundle --enable-fndir=/bundle/functions --disable-dynamic
+  # --disable-dynamic leaves these optional modules out by default.
+  sed -i -E '/^name=zsh\/(regex|zpty|stat|system) /s/link=no/link=static/' config.modules
   make -j2 LDFLAGS=-static
   make install.bin install.fns
   test "$(/bundle/bin/zsh -fc 'print -r -- $ZSH_VERSION')" = "$v"
