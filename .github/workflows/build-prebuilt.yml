@@ -15,7 +15,11 @@ on:
       - zsh/**
       - bin_nim/zsh
       - scripts/misc/non_intrusive_shell
-      - scripts/lib/asdf.sh
+      - scripts/misc/gen_vimrc
+      - scripts/misc/gen_coc_settings
+      - bin_nim/nvim
+      - bin_nim/tmux
+      - scripts/lib/**
       - scripts/bootstrap/setup_remote
       - scripts/bootstrap/inc/prebuilt_ssh.sh
       - scripts/bootstrap/inc/non_intrusive_mode_setup
@@ -69,7 +73,7 @@ jobs:
                 cp -R /source "$bundle"
                 bash docker/prebuilt/verify.sh "$bundle" /repo/tool-versions
                 bash docker/prebuilt/verify.sh "$bundle" /repo/tool-versions
-                bash docker/prebuilt/test-shell.sh "$bundle"
+                timeout 120 bash docker/prebuilt/test-shell.sh "$bundle"
               '
           done
       - name: Publish tested image from the default branch

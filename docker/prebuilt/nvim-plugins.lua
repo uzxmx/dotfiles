@@ -10,6 +10,10 @@ if arg[2] == 'install' then
     unlet g:plugs.fzf.do g:plugs['markdown-preview.nvim'].do
     PlugInstall --sync
   ]])
+  -- vim-plug can report failed submodules or hooks without aborting Neovim.
+  for _, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
+    assert(not line:match('^x '), line)
+  end
 end
 for name, spec in pairs(vim.g.plugs) do
   assert(vim.fn.isdirectory(spec.dir) == 1 and #vim.fn.readdir(spec.dir) > 0, name)

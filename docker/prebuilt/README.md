@@ -72,5 +72,7 @@ downloads. Images missing the required Zsh modules must be rebuilt.
 Run `bash docker/prebuilt/test-ssh.sh` on macOS or Ubuntu and
 `bash docker/prebuilt/test-install.sh` on Ubuntu. Both use fake credentials
 and stub external operations. The Actions workflow also tests real binaries
-and runs `test-shell.sh` after verification to check non-interactive startup
-with the repository's Zsh configuration and no plugin downloads.
+and runs `test-shell.sh` with networking disabled after relocating the bundle.
+It starts the configured Zsh, Neovim and a private tmux server, checks plugin
+functions, Python integration, key bindings and the status line, and runs jq.
+The test uses a temporary home and skips the optional system clipboard package.
