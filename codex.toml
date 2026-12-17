@@ -1,0 +1,16 @@
+# Shared settings merged into config.toml by scripts/install/codex.
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+
+[tui]
+status_line = ["model-with-reasoning", "context-used", "five-hour-limit", "weekly-limit", "used-tokens", "git-branch"]
+status_line_use_colors = true
+theme = "solarized-dark"
+status_line_provider = { server = "codex-countdown", tool = "statusline" }
+
+[features]
+tui_extensions_statusline = true
+
+[mcp_servers.codex-countdown]
+command = "python3"
+args = ["-I", "-u", "scripts/python/codex_statusline.py"]

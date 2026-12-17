@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Merge shared Codex CLI settings without copying project trust or session state.
+set -eo pipefail
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$(dirname "$0")/../.." && pwd -P)}"
+export DOTFILES_TARGET_DIR="${DOTFILES_TARGET_DIR:-$HOME}"
+source "$DOTFILES_DIR/scripts/lib/asdf.sh"
+
+version=$(parse_package_version python)
+if [[ "$DOTFILES_VERSION_MANAGER" == mise ]]; then
+  python="$(mise where "python@$version")/bin/python3"
+else
+  python="${ASDF_DATA_DIR:-$DOTFILES_TARGET_DIR/.asdf}/installs/python/$version/bin/python3"
+fi
+if [[ ! -x "$python" ]]; then
+  python=$(python3 -c 'import sys; print(sys.executable)')
+fi
+
+runner=("$python")
+if ! "$python" -c 'import tomlkit' 2>/dev/null; then
+  runner=(uv run --no-project --python "$python" --with tomlkit python)
+fi
+
+"${runner[@]}" - "$python" "${CODEX_HOME:-$DOTFILES_TARGET_DIR/.codex}/config.toml" <<'PY'
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import tomlkit
+
+
+def merge(target, source):
+    for key, value in source.items():
+        if isinstance(value, tomlkit.items.Table) and isinstance(target.get(key), dict):
+            merge(target[key], value)
+        elif target.get(key) != value:
+            target[key] = value
+
+
+root = Path(os.environ["DOTFILES_DIR"]).resolve()
+path = Path(sys.argv[2]).resolve()
+shared = tomlkit.parse((root / "codex.toml").read_text(encoding="utf-8"))
+server = shared["mcp_servers"]["codex-countdown"]
+server["command"] = sys.argv[1]
+server["args"][-1] = str((root / server["args"][-1]).resolve(strict=True))
+
+original = path.read_text(encoding="utf-8") if path.exists() else ""
+config = tomlkit.parse(original)
+merge(config, shared)
+updated = tomlkit.dumps(config)
+if updated != original:
+    tomlkit.parse(updated)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(updated.encode("utf-8"))
+    os.replace(tmp.name, path)
+    print(f"Updated {path}")
+else:
+    print(f"Already up to date: {path}")
+PY
