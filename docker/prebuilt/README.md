@@ -3,7 +3,9 @@
 The private image targets Ubuntu amd64. The workflow builds on Ubuntu 22.04
 and checks the extracted files in Ubuntu 22.04 and 24.04 with networking disabled.
 The image includes mise, uv, uvx, Python with pip and pynvim, Node.js with npm,
-Neovim, tmux, Zsh, fzf, fd and ripgrep.
+Neovim, tmux, Zsh, antibody, fzf, fd and ripgrep. Zsh is built from the
+source tag pinned in `scripts/install/zsh` with modules linked into the static
+binary. The shell sets `FPATH` to the relocated functions from the same build.
 
 ## Publish
 

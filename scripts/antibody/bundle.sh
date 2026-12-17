@@ -17,5 +17,12 @@ EOF
 
 cmd_bundle() {
   "$DOTFILES_DIR/bin/antibody" purge -s &>/dev/null
-  antibody bundle <"$DOTFILES_DIR/zsh/plugins.txt" >"$DOTFILES_TARGET_DIR/.zsh_plugins.sh"
+  local plugins="$DOTFILES_TARGET_DIR/.zsh_plugins.sh" tmp
+  tmp=$(mktemp "$plugins.XXXXXXXX")
+  if antibody bundle <"$DOTFILES_DIR/zsh/plugins.txt" >"$tmp" && [ -s "$tmp" ]; then
+    mv "$tmp" "$plugins"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
 }

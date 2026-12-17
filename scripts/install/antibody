@@ -11,6 +11,8 @@ source "$DOTFILES_DIR/scripts/lib/install.sh"
 
 check_command antibody &> /dev/null && exit
 
+mkdir -p "$DOTFILES_TARGET_DIR/bin"
+
 if is_arm64; then
   "$DOTFILES_DIR/scripts/install/asdf"
 
@@ -29,7 +31,7 @@ if is_arm64; then
 
     go get -u golang.org/x/sys
     make build
-    mv antibody "$DOTFILES_TARGET_DIR/bin"
+    mv antibody "$DOTFILES_TARGET_DIR/bin/antibody"
   }
 
   download_and_install_by_git "https://github.com/getantibody/antibody.git" install_fn
@@ -48,5 +50,5 @@ fi
 
 "$DOTFILES_DIR/bin/get" "https://github.com/getantibody/antibody/releases/download/$version/antibody_${platform}_x86_64.tar.gz" "$path_to_save"
 tar zxf "$path_to_save" -C /tmp antibody
-mv /tmp/antibody "$DOTFILES_TARGET_DIR/bin"
+mv /tmp/antibody "$DOTFILES_TARGET_DIR/bin/antibody"
 rm "$path_to_save"

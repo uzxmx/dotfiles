@@ -5,5 +5,7 @@
 !scripts/install/fd
 !scripts/install/rg
 !scripts/install/tmux
+!scripts/install/zsh
+!scripts/install/antibody
 !tool-versions
 !docker/prebuilt/build.sh

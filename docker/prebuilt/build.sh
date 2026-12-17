@@ -28,8 +28,24 @@ cp /tmp/{fd,rg} /bundle/bin/
 curl -fsSL --retry 4 https://github.com/junegunn/fzf/releases/download/v0.60.3/fzf-0.60.3-linux_amd64.tar.gz |
   tar -xz -C /bundle/bin fzf
 
-cp -L "$(command -v zsh-static)" /bundle/bin/zsh
-cp -rL /usr/share/zsh/functions /bundle/
+v=$(version antibody)
+curl -fsSL --retry 4 "https://github.com/getantibody/antibody/releases/download/$v/antibody_Linux_x86_64.tar.gz" |
+  tar -xz -C /bundle/bin antibody
+
+mkdir /tmp/zsh-src
+v=$(version zsh)
+extract "https://github.com/zsh-users/zsh/archive/refs/tags/zsh-$v.tar.gz" /tmp/zsh-src
+(
+  cd /tmp/zsh-src
+  autoreconf
+  # Link modules into zsh. Static ncurses needs the separate terminfo library.
+  LIBS=-ltinfo ./configure --prefix=/bundle --enable-fndir=/bundle/functions --disable-dynamic
+  make -j2 LDFLAGS=-static
+  make install.bin install.fns
+  test "$(/bundle/bin/zsh -fc 'print -r -- $ZSH_VERSION')" = "$v"
+  if readelf -d /bundle/bin/zsh | grep NEEDED; then exit 1; fi
+)
+
 mkdir /tmp/tmux-src
 v=$(version tmux)
 release tmux/tmux "$v" "tmux-$v" /tmp/tmux-src

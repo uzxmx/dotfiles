@@ -47,3 +47,34 @@ if "${setup[@]}" --prebuilt-tag 'bad;tag' >/dev/null 2>&1; then exit 1; fi
 "${setup[@]}"
 test -f "$HOME/verified"
 echo "SSH transport passed"
+
+# Reproduce a failed first run with a file at .local/bin and empty plugin output.
+root="$HOME/shell"
+target="$root/.local"
+bundle="$target/prebuilt/current"
+mkdir -p "$root"/{bin,bin_nim,scripts/misc,zsh} "$bundle"/{bin,functions}
+cp -R "$DOTFILES_DIR"/scripts/{lib,antibody} "$root/scripts/"
+cp "$DOTFILES_DIR"/scripts/misc/{non_intrusive_shell,link_zshrc_platform} "$root/scripts/misc/"
+cp "$DOTFILES_DIR/bin/antibody" "$root/bin/"
+cp "$DOTFILES_DIR/bin_nim/zsh" "$root/bin_nim/"
+echo example/plugin >"$root/zsh/plugins.txt"
+touch "$target/.zshrc" "$target/.zsh_plugins.sh" "$bundle/tool-versions"
+echo original >"$target/bin"
+printf '#!/bin/sh\nexit 0\n' >"$bundle/bin/zsh"
+cat >"$bundle/bin/antibody" <<'SH'
+#!/bin/sh
+if [ "$1" = bundle ]; then
+  echo plugins
+  test -z "$FAIL_BUNDLE"
+fi
+SH
+chmod +x "$bundle"/bin/*
+shell="$root/scripts/misc/non_intrusive_shell"
+if FAIL_BUNDLE=1 "$shell"; then exit 1; fi
+test -d "$target/bin"
+test "$(cat "$target"/bin-backup.*/bin)" = original
+test ! -s "$target/.zsh_plugins.sh"
+"$shell"
+test "$(cat "$target/.zsh_plugins.sh")" = plugins
+FAIL_BUNDLE=1 "$shell"
+echo "Shell recovery and plugin retry passed"

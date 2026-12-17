@@ -15,6 +15,8 @@ on:
       - scripts/install/uv
       - scripts/install/nvim
       - scripts/install/tmux
+      - scripts/install/zsh
+      - scripts/install/antibody
       - scripts/install/fd
       - scripts/install/rg
 

@@ -1,8 +1,8 @@
 FROM ubuntu:22.04 AS builder
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils build-essential bison pkg-config libevent-dev libncurses-dev zsh-static zsh-common
+    ca-certificates curl xz-utils build-essential bison pkg-config libevent-dev libncurses-dev autoconf
 WORKDIR /src
-COPY scripts/install/mise scripts/install/uv scripts/install/nvim scripts/install/fd scripts/install/rg scripts/install/tmux install/
+COPY scripts/install/mise scripts/install/uv scripts/install/nvim scripts/install/fd scripts/install/rg scripts/install/tmux scripts/install/zsh scripts/install/antibody install/
 COPY tool-versions docker/prebuilt/build.sh ./
 RUN bash build.sh
 

@@ -9,6 +9,9 @@ for tool in mise uv uvx fd rg fzf; do
   "bin/$tool" --version
 done
 bin/tmux -V
+# Older image tags rely on the standalone antibody installer.
+if [ -e bin/antibody ]; then bin/antibody --version; fi
+bin/zsh --version
 FPATH=$(find "$bundle/functions" -type d | paste -sd: -) bin/zsh -fc \
   'autoload -Uz compinit && compinit -D && zmodload zsh/zle'
 nvim/bin/nvim --headless -u NONE '+lua assert(vim.env.VIMRUNTIME ~= nil)' +qa
