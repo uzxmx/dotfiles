@@ -22,8 +22,8 @@ Commands:
                              repo (default: $ACR_GH_REPO under your GitHub account)
 
 Config (env vars):
-  DOCKER_ACR_REGISTRY   ACR registry, default is registry.cn-shanghai.aliyuncs.com
-  DOCKER_ACR_NAMESPACE  ACR namespace
+  ACR_REGISTRY          ACR registry, default is registry.cn-shanghai.aliyuncs.com
+  ACR_NAMESPACE         ACR namespace
   ACR_USERNAME          ACR login for login --from-env
   ACR_PASSWORD          ACR password for login --from-env
 
@@ -39,13 +39,13 @@ EOF
 }
 
 _acr_load_config() {
-  DOCKER_ACR_REGISTRY="${DOCKER_ACR_REGISTRY:-registry.cn-shanghai.aliyuncs.com}"
-  DOCKER_ACR_NAMESPACE="${DOCKER_ACR_NAMESPACE:-}"
+  ACR_REGISTRY="${ACR_REGISTRY:-registry.cn-shanghai.aliyuncs.com}"
+  ACR_NAMESPACE="${ACR_NAMESPACE:-}"
 
-  if [ -z "$DOCKER_ACR_NAMESPACE" ]; then
-    echo "Error: DOCKER_ACR_NAMESPACE is not set."
+  if [ -z "$ACR_NAMESPACE" ]; then
+    echo "Error: ACR_NAMESPACE is not set."
     echo "Export it as an env var, e.g. in ~/.zshrc.local:"
-    echo "  export DOCKER_ACR_NAMESPACE=<your-acr-namespace>"
+    echo "  export ACR_NAMESPACE=<your-acr-namespace>"
     exit 1
   fi
 }
@@ -163,8 +163,8 @@ _acr_ensure_secrets() {
   done
 
   # Always sync registry and namespace from local config
-  gh secret set ACR_REGISTRY  --repo "$full_repo" --body "$DOCKER_ACR_REGISTRY"
-  gh secret set ACR_NAMESPACE --repo "$full_repo" --body "$DOCKER_ACR_NAMESPACE"
+  gh secret set ACR_REGISTRY  --repo "$full_repo" --body "$ACR_REGISTRY"
+  gh secret set ACR_NAMESPACE --repo "$full_repo" --body "$ACR_NAMESPACE"
 }
 
 _acr_normalize_tag() {
@@ -252,13 +252,13 @@ cmd_acr_push() {
 
   # Default target tag: namespace/image (normalized)
   if [ -z "$target_tag" ]; then
-    target_tag="$DOCKER_ACR_NAMESPACE/$(_acr_normalize_tag "$source_image")"
+    target_tag="$ACR_NAMESPACE/$(_acr_normalize_tag "$source_image")"
   elif [[ "$target_tag" != */* ]]; then
-    target_tag="$DOCKER_ACR_NAMESPACE/$target_tag"
+    target_tag="$ACR_NAMESPACE/$target_tag"
   fi
 
   echo "Source : $source_image"
-  echo "Target : $DOCKER_ACR_REGISTRY/$target_tag"
+  echo "Target : $ACR_REGISTRY/$target_tag"
   echo ""
 
   _acr_ensure_repo
@@ -282,7 +282,7 @@ cmd_acr_push() {
 
   echo ""
   echo "Pull with:"
-  echo "  docker pull $DOCKER_ACR_REGISTRY/$target_tag"
+  echo "  docker pull $ACR_REGISTRY/$target_tag"
 }
 
 cmd_acr_list() {
@@ -307,7 +307,7 @@ cmd_acr_list() {
     exit 0
   fi
 
-  echo "Images pushed to $DOCKER_ACR_REGISTRY:"
+  echo "Images pushed to $ACR_REGISTRY:"
   echo ""
   {
     local ref rest repo tag
@@ -316,7 +316,7 @@ cmd_acr_list() {
       # Last path segment is the docker tag; the rest is the repository.
       tag="${rest##*/}"
       repo="${rest%/*}"
-      echo "  $DOCKER_ACR_REGISTRY/$repo:$tag"
+      echo "  $ACR_REGISTRY/$repo:$tag"
     done <<< "$refs"
   } | sort
 }
@@ -370,10 +370,10 @@ cmd_acr_login() {
 
   printf '%s' "$username" | gh secret set ACR_USERNAME --repo "$full_repo"
   printf '%s' "$password" | gh secret set ACR_PASSWORD --repo "$full_repo"
-  gh secret set ACR_REGISTRY  --repo "$full_repo" --body "$DOCKER_ACR_REGISTRY"
-  gh secret set ACR_NAMESPACE --repo "$full_repo" --body "$DOCKER_ACR_NAMESPACE"
+  gh secret set ACR_REGISTRY  --repo "$full_repo" --body "$ACR_REGISTRY"
+  gh secret set ACR_NAMESPACE --repo "$full_repo" --body "$ACR_NAMESPACE"
 
-  echo "ACR credentials updated for $full_repo ($DOCKER_ACR_REGISTRY/$DOCKER_ACR_NAMESPACE)."
+  echo "ACR credentials updated for $full_repo ($ACR_REGISTRY/$ACR_NAMESPACE)."
 }
 
 cmd_acr() {

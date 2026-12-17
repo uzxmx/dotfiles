@@ -21,7 +21,7 @@ Options:
   -o <ssh-options> SSH options
   --intrusive Intrusive setup
   --prebuilt Install tools from private ACR (Ubuntu amd64, requires ACR_USERNAME,
-             ACR_PASSWORD and DOCKER_ACR_NAMESPACE, optional DOCKER_ACR_REGISTRY)
+             ACR_PASSWORD and ACR_NAMESPACE, optional ACR_REGISTRY)
   --prebuilt-tag <tag> Enable --prebuilt with a specific tag (default latest)
   --no-prebuilt Use traditional installers (default)
   --proxy <proxy> Default is 'localhost:8125'

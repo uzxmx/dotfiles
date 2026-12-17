@@ -28,8 +28,8 @@ Registry password through your local environment. Prefer a pull-only account
 and only use trusted hosts.
 
 ```sh
-export DOCKER_ACR_REGISTRY=registry.cn-shanghai.aliyuncs.com
-export DOCKER_ACR_NAMESPACE=your-namespace
+export ACR_REGISTRY=registry.cn-shanghai.aliyuncs.com
+export ACR_NAMESPACE=your-namespace
 export ACR_USERNAME=your-reader
 # ACR_PASSWORD must already be exported.
 ssh-utils sd -o ubuntu@host --prebuilt

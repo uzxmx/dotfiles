@@ -7,7 +7,7 @@ trap 'rm -rf "$HOME"' EXIT
 mkdir -p "$HOME/.ssh" "$HOME/bin" "$HOME/tmp/dotfiles/scripts/"{install,misc}
 export PATH="$HOME/bin:$PATH"
 printf "ssh-rsa fake key's comment\n" >"$HOME/.ssh/id_rsa.pub"
-export DOCKER_ACR_NAMESPACE=sample DOCKER_ACR_REGISTRY=example.test
+export ACR_NAMESPACE=sample ACR_REGISTRY=example.test
 export ACR_USERNAME='reader@test' ACR_PASSWORD='fake-secret $() ! \ "'
 printf '%s\0%s\0' "$ACR_USERNAME" "$ACR_PASSWORD" >"$HOME/expected"
 cat >"$HOME/bin/ssh" <<'SH'

@@ -1,10 +1,10 @@
 # Sourced by setup_remote. Resolve the destination once for both SSH sessions.
-if [ -z "$ACR_USERNAME" ] || [ -z "$ACR_PASSWORD" ] || [ -z "$DOCKER_ACR_NAMESPACE" ]; then
-  echo "Set ACR_USERNAME, ACR_PASSWORD and DOCKER_ACR_NAMESPACE for --prebuilt" >&2
+if [ -z "$ACR_USERNAME" ] || [ -z "$ACR_PASSWORD" ] || [ -z "$ACR_NAMESPACE" ]; then
+  echo "Set ACR_USERNAME, ACR_PASSWORD and ACR_NAMESPACE for --prebuilt" >&2
   exit 1
 fi
-registry=${DOCKER_ACR_REGISTRY:-registry.cn-shanghai.aliyuncs.com}
-namespace=$DOCKER_ACR_NAMESPACE
+registry=${ACR_REGISTRY:-registry.cn-shanghai.aliyuncs.com}
+namespace=$ACR_NAMESPACE
 if [[ ! $registry =~ ^[a-zA-Z0-9.-]+$ || ! $namespace =~ ^[a-z0-9_.-]+$ ||
       ! $prebuilt_tag =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
   echo "Invalid ACR registry, namespace or tag" >&2
