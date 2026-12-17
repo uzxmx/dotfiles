@@ -59,13 +59,15 @@ fi
 # paths in front of the wrapper utilities in `$DOTFILES_DIR/bin`.
 export ASDF_DATA_DIR="$DOTFILES_TARGET_DIR/.asdf"
 if [[ -n "$DOTFILES_PREBUILT_DIR" ]]; then
-  # configs.zsh resets PATH. Use the verified mise even before restoring PATH.
   mise_bin="$DOTFILES_PREBUILT_DIR/bin/mise"
   if [[ -z "$DOTFILES_PREBUILT_PATH" || ! -x "$mise_bin" ]]; then
     echo "Incomplete prebuilt environment at $DOTFILES_PREBUILT_DIR" >&2
     return 1
   fi
   export DOTFILES_VERSION_MANAGER=mise
+  # configs.zsh resets PATH. Restore the pinned runtimes and tools before
+  # mise activation so mise sees its bin directory already on PATH.
+  PATH="$DOTFILES_PREBUILT_PATH:$PATH"
 elif [[ "$DOTFILES_VERSION_MANAGER" == mise ]]; then
   mise_bin="$(whence -p mise || echo "$DOTFILES_TARGET_DIR/bin/mise")"
 fi
@@ -98,10 +100,6 @@ export PWN_DIR
 PATH="$PWN_DIR/bin:$DOTFILES_TARGET_DIR/bin:$PATH:$DOTFILES_DIR/scripts/misc"
 
 if [ -n "$DOTFILES_NON_INTRUSIVE_MODE" ]; then
-  # Non-interactive shells need the pinned runtimes ahead of mise's shims.
-  if [[ -n "$DOTFILES_PREBUILT_DIR" ]]; then
-    PATH="$DOTFILES_PREBUILT_PATH:$PATH"
-  fi
   PATH="$DOTFILES_DIR/bin_nim:$PATH"
 fi
 
