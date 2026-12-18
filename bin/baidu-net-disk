@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# TODO: 支持上传空文件并核对云端大小为 0 字节。BaiduPCS-Go v4.0.2 会跳过空文件。
+# 上游 Issue #237「无法上传空文件」：https://github.com/qjfoidnh/BaiduPCS-Go/issues/237
+
 """百度网盘命令行工具，支持登录、分批上传和查看网盘内容。"""
 import argparse
 import fcntl
@@ -14,10 +17,15 @@ import stat
 import subprocess
 import sys
 import time
+from datetime import datetime
 from typing import NamedTuple
 
 
 UNSUPPORTED_PATH = re.compile(r'[<>|:"*?\\\x00-\x1f]| (?=/|$)')
+
+
+STATE = Path.home() / ".local/state/baidu-upload"
+LEGACY_EMPTY = "空文件（0 字节），BaiduPCS-Go 会忽略此文件"
 
 
 class Item(NamedTuple):
@@ -121,7 +129,7 @@ def verify(batch):
     return sizes
 
 
-def scan(args, db, fail):
+def scan(args, db, fail, empty):
     def error(exc):
         fail(exc.filename, str(exc))
 
@@ -147,7 +155,7 @@ def scan(args, db, fail):
             if not stat.S_ISREG(info.st_mode):
                 continue
             if info.st_size == 0:
-                fail(path, "空文件（0 字节），BaiduPCS-Go 会忽略此文件")
+                empty(path)
                 continue
             invalid = UNSUPPORTED_PATH.search(str(path))
             if invalid:
@@ -220,9 +228,67 @@ def upload(batch, args, db, fail, ready):
         ready.discard(PurePosixPath(dest))
 
 
+def counts(summary):
+    return (f"已核对 {summary['verified']}，历史跳过 {summary['skipped']}，"
+            f"忽略空文件 {summary['empty']}，失败 {summary['failed']}")
+
+
+def show_reports(args):
+    reports = sorted(STATE.glob("*.jsonl"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    if not reports:
+        print(f"暂无上传记录（{STATE}）")
+        return 0
+    if args.command == "failures":
+        if args.report:
+            reports = [p for p in reports if p.stem.startswith(args.report)]
+            if len(reports) != 1:
+                raise RuntimeError("记录不存在或前缀不唯一，请用 history 查看记录 ID")
+        reports = reports[:1]
+
+    for path in reports:
+        when = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+        print(f"{when}  {path.stem}")
+        summary = None
+        failed = empty = 0
+        damaged = False
+        with path.open() as report:
+            for line in report:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    damaged = True
+                    continue
+                if "summary" in row:
+                    summary = row["summary"]
+                elif "source" in row:
+                    print(f"  UID {row['uid']}  {row['source']} → {row['target']}")
+                elif "path" in row:
+                    ignored = row.get("empty") or row.get("error") == LEGACY_EMPTY
+                    if ignored:
+                        empty += 1
+                    else:
+                        failed += 1
+                    if args.command == "failures" and (not ignored or args.empty):
+                        reason = "忽略空文件" if ignored else row["error"]
+                        print(f"  {row['path']} — {reason}")
+        if summary and not damaged:
+            # Older reports included empty files in the failure count.
+            if "empty" not in summary:
+                summary.update(empty=empty, failed=summary["failed"] - empty)
+            print("  " + counts(summary))
+        else:
+            print(f"  记录不完整或任务仍在运行，已记录空文件 {empty}，失败 {failed}")
+    return 0
+
+
 def run(args):
-    args.verified = args.skipped = args.failed = 0
+    args.verified = args.skipped = args.failed = args.empty = 0
     report = db = None
+
+    def empty(path):
+        args.empty += 1
+        if report:
+            print(json.dumps(dict(path=str(path), empty=True)), file=report, flush=True)
 
     def fail(path, reason):
         args.failed += 1
@@ -234,7 +300,7 @@ def run(args):
         args.uid = account()
         if "总空间:" not in query("quota"):
             raise RuntimeError("无法获取网盘容量，请检查登录状态及网络")
-        state = Path.home() / ".local/state/baidu-upload"
+        state = STATE
         if args.source == state.resolve() or args.source in state.resolve().parents:
             raise RuntimeError("源目录包含任务数据库，请指定单独的数据目录")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -246,11 +312,15 @@ def run(args):
             raise RuntimeError("已有上传任务正在运行")
         db = sqlite3.connect(state / (key + ".sqlite"))
         db.execute("CREATE TABLE IF NOT EXISTS done(path TEXT PRIMARY KEY, size INTEGER, modified INTEGER)")
-        report = (state / (key + ".jsonl")).open("w")
-        print(f"百度 UID {args.uid}，本次未完成清单 {report.name}", flush=True)
+        # Keep one progress database per task and a separate report per run.
+        report_id = f"{time.time_ns()}-{key}"
+        report = (state / (report_id + ".jsonl")).open("x")
+        print(json.dumps(dict(uid=args.uid, source=str(args.source), target=str(args.target))),
+              file=report, flush=True)
+        print(f"百度 UID {args.uid}，本次报告 {report.name}", flush=True)
 
     print(f"扫描 {args.source} → {args.target}", flush=True)
-    groups = list(batches(scan(args, db, fail), args.batch_files, args.batch_mib * 1024**2))
+    groups = list(batches(scan(args, db, fail, empty), args.batch_files, args.batch_mib * 1024**2))
     total = sum(map(len, groups))
     size = sum(i.size for group in groups for i in group)
     print(f"共 {total} 个待处理文件，{size} 字节，{len(groups)} 批，已记录跳过 {args.skipped}", flush=True)
@@ -260,12 +330,15 @@ def run(args):
         if not args.dry_run:
             upload(group, args, db, fail, ready)
             print(f"已核对 {args.verified}/{total}，未完成 {args.failed}", flush=True)
-    summary = dict(verified=args.verified, skipped=args.skipped, failed=args.failed)
+    summary = dict(verified=args.verified, skipped=args.skipped, empty=args.empty, failed=args.failed)
     if report:
         print(json.dumps(dict(summary=summary)), file=report)
         report.close()
         db.close()
-    print("仅预览，未访问网盘" if args.dry_run else "任务结束", summary)
+    print("仅预览，未访问网盘" if args.dry_run else "任务结束", counts(summary))
+    if report and (args.failed or args.empty):
+        option = " --empty" if args.empty else ""
+        print(f"查看清单：baidu-net-disk failures {report_id}{option}")
     return int(args.failed > 0)
 
 
@@ -294,6 +367,8 @@ def main():
   baidu-net-disk login --cookies
   baidu-net-disk upload /mnt/usb /移动硬盘备份 --dry-run
   baidu-net-disk upload /mnt/usb /移动硬盘备份
+  baidu-net-disk history
+  baidu-net-disk failures --empty
   baidu-net-disk ls /移动硬盘备份/usb
   baidu-net-disk meta "/移动硬盘备份/usb/照片 1.jpg"
 """,
@@ -306,6 +381,10 @@ def main():
                       help="使用网盘 Cookie 登录，省略值时隐藏输入")
     commands.add_parser("who", help="查看当前帐号")
     commands.add_parser("quota", help="查看网盘容量")
+    commands.add_parser("history", help="离线查看本机上传记录和记录 ID，最近的排在最前")
+    failures = commands.add_parser("failures", help="离线查看失败路径及原因，默认查看最近一次上传")
+    failures.add_argument("report", nargs="?", help="history 中的记录 ID 或唯一前缀")
+    failures.add_argument("--empty", action="store_true", help="同时列出忽略的空文件")
     listing = commands.add_parser("ls", aliases=["list"], help="查看网盘目录")
     listing.add_argument("path", nargs="?", default="/", help="网盘目录，默认根目录")
     detail = commands.add_parser("meta", help="查看文件或目录详情")
@@ -319,8 +398,8 @@ def main():
 
 以上命令将 /mnt/usb/照片.jpg 上传到 /移动硬盘备份/usb/照片.jpg。
 默认跳过同名文件，仅核对路径和字节数。
-忽略符号链接和空目录，空文件会列入未完成清单。
-进度和未完成清单保存在 ~/.local/state/baidu-upload/。
+忽略符号链接和空目录，空文件单独记录，不计入失败。
+进度和每次上传的报告保存在 ~/.local/state/baidu-upload/，用 history 和 failures 查看。
 重跑会跳过大小和修改时间未变的已核对文件，不重新检查云端。
 中断的单个文件可能需要从头上传。""",
     )
@@ -344,6 +423,8 @@ def main():
             and (argv[0].startswith("-") or Path(argv[0]).is_dir())):
         argv.insert(0, "upload")
     args = parser.parse_args(argv)
+    if args.command in ("history", "failures"):
+        return show_reports(args)
     if not getattr(args, "dry_run", False) and not shutil.which(PCS):
         parser.error("找不到 BaiduPCS-Go，请在仓库根目录运行 bash scripts/install/baidu_net_disk_cli 并检查 PATH")
     if args.command == "login":
