@@ -97,7 +97,8 @@ def render(state):
     for quota in limits(state.get("account", {}).get("rate_limits", []), time.time()):
         add("status-limit", quota)
     if (tokens := context.get("used_tokens")) is not None:
-        add("status-usage", f"{tokens:,} tokens")
+        count = f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
+        add("status-usage", f"{count} tokens")
     if git_branch := branch(thread.get("workspace", {}).get("cwd")):
         add("status-branch", git_branch)
 

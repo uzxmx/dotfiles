@@ -3,6 +3,7 @@ model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 
 [tui]
+auto_recap = false
 status_line = ["model-with-reasoning", "context-used", "five-hour-limit", "weekly-limit", "used-tokens", "git-branch"]
 status_line_use_colors = true
 theme = "solarized-dark"
